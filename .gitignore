@@ -1,0 +1,7 @@
+projects/
+devices/
+__pycache__/
+*.log
+.measure_abort
+measure_size/logs/
+measure_size/venv/
