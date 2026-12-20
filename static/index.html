@@ -3180,6 +3180,7 @@ async function restoreBuildProc(saved){
 
 async function restoreMeasureProc(saved){
   if(!currentProject){ clearModalProc(); return; }
+  console.log('[measure] restoreMeasureProc: saved =', saved);
   openMeasureModal();
   measureScope = saved.scope || 'profile';
   measureModulePath = saved.modulePath || '';
@@ -3188,14 +3189,21 @@ async function restoreMeasureProc(saved){
   const sub = document.getElementById('measureSub');
   if(sub) sub.textContent = saved.label || 'Замер размера…';
   // Восстанавливаем прогресс из сохранённого состояния, если есть
-  if(saved.totalModules !== undefined && saved.totalModules !== null){
-    measureTotalModules = saved.totalModules;
-  }
-  if(saved.doneModules !== undefined && saved.doneModules !== null){
-    measureDoneModules = saved.doneModules;
-  }
-  if(saved.currentModule !== undefined && saved.currentModule !== null){
-    measureCurrentModuleName = saved.currentModule;
+  if(saved && saved.type === 'measure'){
+    if(saved.totalModules !== undefined && saved.totalModules !== null){
+      measureTotalModules = saved.totalModules;
+      console.log('[measure] restore: set totalModules from saved:', measureTotalModules);
+    }
+    if(saved.doneModules !== undefined && saved.doneModules !== null){
+      measureDoneModules = saved.doneModules;
+      console.log('[measure] restore: set doneModules from saved:', measureDoneModules);
+    }
+    if(saved.currentModule !== undefined && saved.currentModule !== null){
+      measureCurrentModuleName = saved.currentModule;
+      console.log('[measure] restore: set currentModule from saved:', measureCurrentModuleName);
+    }
+  } else {
+    console.log('[measure] restore: saved.type !== "measure" or saved is null/undefined, skipping restore');
   }
   updateMeasureProgressUI();
   const mwrap = document.getElementById('measureProgressWrap');
@@ -4939,9 +4947,15 @@ function parseMeasureProgress(text){
 }
 
 function saveMeasureProgress(){
+  // Не сохраняем пустой прогресс (ничего не измерялось)
+  if(measureTotalModules === 0 && measureDoneModules === 0 && measureCurrentModuleName === ''){
+    console.log('[measure] saveMeasureProgress: empty state, skip save');
+    return;
+  }
   saveModalProc({type:'measure', scope, label: document.getElementById('measureSub')?.textContent || '',
     platform: measurePlatform, totalModules: measureTotalModules, doneModules: measureDoneModules,
     currentModule: measureCurrentModuleName});
+  console.log('[measure] saved to localStorage:', {totalModules: measureTotalModules, doneModules: measureDoneModules, currentModule: measureCurrentModuleName});
 }
 
 function updateMeasureProgressUI(){
