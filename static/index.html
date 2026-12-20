@@ -533,6 +533,23 @@ let modalAutoClose = { scan: false, fetch: false };
 // Флаг: не закрывать модалку по клику на оверлей
 let noCloseOverlay = false;
 
+// Состояние выполняющегося фонового процесса (модалка с прогрессом),
+// которое должно пережить перезагрузку страницы. Сервер продолжает выполнять
+// действие (сборку, OTA, замер, сканирование, загрузку файлов, подключение
+// к WiFi) независимо от страницы, поэтому модалка с прогрессом восстанавливается
+// из localStorage и продолжает показывать процесс.
+const LS_MODAL_PROC = 'magicIoTm_modal_proc';
+let modalProc = null; // {type, ...} — описание активного процесса
+
+function saveModalProc(state){
+  modalProc = state;
+  try{ localStorage.setItem(LS_MODAL_PROC, JSON.stringify(state)); }catch(_){}
+}
+function clearModalProc(){
+  modalProc = null;
+  try{ localStorage.removeItem(LS_MODAL_PROC); }catch(_){}
+}
+
 // ==================== Devices (multicast) ====================
 let deviceStream = null;
 let deviceListCache = null;
@@ -649,6 +666,7 @@ function offerFetchFsForCopy(key){
 async function copyDeviceFetchFsThen(key){
   if(!key) return;
   showFetchProgress('fs');
+  saveModalProc({type:'fetch', section:'fs', key, autoClose: !!modalAutoClose.fetch});
   const unlockClose = () => { const b = document.getElementById('fetchCloseBtn'); if(b) b.disabled = false; };
   try{
     const r = await fetch(`/api/device/${encodeURIComponent(key)}/fetch/fs`, {method:'POST'});
@@ -979,6 +997,7 @@ async function doWifiConnect(pass){
     toast(`Подключение к «${body.ssid}»…`, 'info');
     startWifiConnectPoll();
     showWifiApModal(true);     // стадии подключения — в основной модалке сетей
+    saveModalProc({type:'wifi', ssid: wifiSelected?.ssid, secured: wifiSelected?.secured});
   }catch(_){ toast('Ошибка запроса подключения', 'error'); }
 }
 
@@ -1252,6 +1271,7 @@ function showScanProgressModal(){
     </div>
     <div class="modal-actions"><button id="scanCloseBtn" disabled title="Дождитесь завершения сканирования" onclick="closeModal()">Закрыть</button></div>`);
   noCloseOverlay = true;
+  saveModalProc({type:'scan', autoClose: !!modalAutoClose.scan});
 }
 
 function openScanStream(){
@@ -1314,6 +1334,7 @@ function finishScanProgress(st){
   if(st.error) toast(st.error, 'error');
   else if(found.length) toast(`Найдено устройств: ${found.length} — ${found.map(x=>dispDeviceName(x.name)).join(', ')}`, 'success');
   else toast('Сканирование завершено. Устройств не найдено.', 'info');
+  clearModalProc();
   // Автозакрытие
   if(modalAutoClose.scan) closeModal();
 }
@@ -2987,6 +3008,7 @@ function waitFetchDone(section, keyOpt){
           if(closeBtn) closeBtn.disabled = false;
           // Автозакрытие при ошибке
           if(modalAutoClose.fetch) closeModal();
+          clearModalProc();
           resolve(d);
           return;
         }
@@ -3002,6 +3024,7 @@ function waitFetchDone(section, keyOpt){
           // Разблокируем кнопку «Закрыть»
           const closeBtn = document.getElementById('fetchCloseBtn');
           if(closeBtn) closeBtn.disabled = false;
+          clearModalProc();
           resolve(d);
           // Автозакрытие
           if(modalAutoClose.fetch) closeModal();
@@ -3012,6 +3035,7 @@ function waitFetchDone(section, keyOpt){
         if(closeBtn) closeBtn.disabled = false;
         // Автозакрытие при ошибке
         if(modalAutoClose.fetch) closeModal();
+        clearModalProc();
         resolve({success:false, error:'Ошибка связи с сервером'});
       }
     };
@@ -3057,6 +3081,141 @@ function reloadDeviceTrees(){
   });
 })();
 
+// ==================== Модалка процесса: восстановление после перезагрузки ====================
+async function restoreModalProc(){
+  let saved = null;
+  try{ saved = JSON.parse(localStorage.getItem(LS_MODAL_PROC) || 'null'); }catch(_){ return; }
+  if(!saved) return;
+  try{
+    switch(saved.type){
+      case 'scan':  restoreScanProc(saved);  break;
+      case 'fetch': restoreFetchProc(saved);  break;
+      case 'build': restoreBuildProc(saved);  break;
+      case 'measure': restoreMeasureProc(saved); break;
+      case 'ota':   restoreOtaProc(saved);   break;
+      case 'wifi':  restoreWifiProc(saved);  break;
+      default: clearModalProc();
+    }
+  }catch(e){
+    console.warn('magicIoTm: не удалось восстановить модалку процесса', e);
+    clearModalProc();
+  }
+}
+
+async function restoreScanProc(saved){
+  showScanProgressModal();
+  const cb = document.getElementById('scanAutoClose');
+  if(cb) cb.checked = !!saved.autoClose;
+  openScanStream(); // сервер отдаст текущий/финальный снимок сканирования
+}
+
+async function restoreFetchProc(saved){
+  const section = saved.section || 'fs';
+  const key = saved.key || (activeDevice && (activeDevice.key || activeDevice.ip));
+  if(!key){ clearModalProc(); return; }
+  showFetchProgress(section);
+  const cb = document.getElementById('fetchAutoClose');
+  if(cb) cb.checked = !!saved.autoClose;
+  await waitFetchDone(section, key); // опрашивает сервер и дорисовывает прогресс до конца
+}
+
+async function restoreBuildProc(saved){
+  if(!currentProject){ clearModalProc(); return; }
+  openBuildModal();
+  document.getElementById('buildSub').textContent =
+    'Проект: ' + (currentProject.name === 'PlatformIO' ? 'PlatformIO' : `${currentProject.category} / ${currentProject.name}`);
+  const hbtn = document.querySelector('.btn-build');
+  if(hbtn){ hbtn.disabled = true; hbtn.style.opacity = '0.5'; }
+  buildStream = new EventSource('/api/build/stream');
+  buildStream.addEventListener('log', e => appendBuildLog(JSON.parse(e.data).text));
+  buildStream.addEventListener('step', e => {
+    const d = JSON.parse(e.data);
+    setBuildStep(d.id, d.status);
+  });
+  buildStream.addEventListener('done', e => {
+    const d = JSON.parse(e.data);
+    if(d.sizes) renderBuildSizes(d.sizes);
+    renderSizeCheck(d);
+    const msg = document.getElementById('buildSuccessMsg');
+    msg.style.display = 'block';
+    msg.textContent = '✅ Прошивка успешно собрана.';
+    buildFinish();
+    updateGauge();
+    refreshUploadButtons();
+  });
+  buildStream.addEventListener('error', e => {
+    const d = JSON.parse(e.data);
+    let txt = 'Ошибка';
+    if(d.step) txt += ' на шаге «' + (BUILD_STEPS.find(s=>s.id===d.step)?.name || '') + '»';
+    if(d.error) txt += ': ' + d.error;
+    document.getElementById('buildError').style.display = 'block';
+    document.getElementById('buildError').textContent = '❌ ' + txt;
+    buildFinish();
+  });
+  buildStream.addEventListener('finish', () => {
+    if(buildStream){ buildStream.close(); buildStream = null; }
+  });
+  buildStream.onerror = () => {
+    if(!buildDone){
+      document.getElementById('buildError').style.display = 'block';
+      document.getElementById('buildError').textContent =
+        '⚠️ Соединение со сборкой потеряно. Если сборка ещё идёт, обновите страницу.';
+    }
+  };
+}
+
+async function restoreMeasureProc(saved){
+  if(!currentProject){ clearModalProc(); return; }
+  openMeasureModal();
+  measureScope = saved.scope || 'profile';
+  measureModulePath = saved.modulePath || '';
+  measurePlatScope = saved.platScope || 'current';
+  measurePlatform = saved.platform || '';
+  const sub = document.getElementById('measureSub');
+  if(sub) sub.textContent = saved.label || 'Замер размера…';
+  setMeasureButton('Отмена', 'Прервать замер', true, abortMeasure);
+  measureStream = new EventSource('/api/measure/stream');
+  measureStream.addEventListener('log', e => appendMeasureLog(JSON.parse(e.data).text));
+  measureStream.addEventListener('done', async e => {
+    let failed = false;
+    try{ failed = !!(JSON.parse(e.data).failed); }catch(_){}
+    const msg = document.getElementById('measureSuccessMsg');
+    msg.style.display = 'block';
+    msg.textContent = failed ? '✗ Замер завершился с ошибками.' : '✅ Замер размера завершён успешно.';
+    msg.style.color = failed ? 'var(--danger)' : '#4caf50';
+    measureFinish();
+  });
+  measureStream.addEventListener('error', e => {
+    const d = JSON.parse(e.data);
+    document.getElementById('measureError').style.display = 'block';
+    document.getElementById('measureError').textContent = '❌ Ошибка замера: ' + (d.error||'неизвестная ошибка');
+    measureFinish();
+  });
+  measureStream.addEventListener('finish', () => {
+    if(measureStream){ measureStream.close(); measureStream = null; }
+  });
+  measureStream.onerror = () => {
+    if(!measureDone){
+      document.getElementById('measureError').style.display = 'block';
+      document.getElementById('measureError').textContent = '⚠️ Соединение с замером потеряно.';
+      measureFinish();
+    }
+  };
+}
+
+async function restoreOtaProc(saved){
+  if(!currentProject){ clearModalProc(); return; }
+  otaDeviceKey = saved.deviceKey;
+  openOtaModal(saved.label || 'OTA');
+  initOtaSteps(saved.mode || 'firmware', saved.fsMethod || 'flash');
+  startOtaStream();
+}
+
+async function restoreWifiProc(saved){
+  if(saved.ssid) wifiSelected = {ssid: saved.ssid, secured: !!saved.secured};
+  showWifiApModal(true); // connectWifiAntenna() уже запущен при инициализации и обновит модалку
+}
+
 // ==================== Init ====================
 // Закрытие/обновление страницы при несохранённых правках — нативное окно
 // браузера (модалка панели здесь недоступна: документ уже выгружается)
@@ -3067,7 +3226,7 @@ window.addEventListener('beforeunload', (e) => {
   }
 });
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   if (localStorage.getItem('magicIoTm_dark') === '1') document.body.classList.add('dark');
   loadProjects();
   connectDevicesStream();
@@ -3075,7 +3234,9 @@ document.addEventListener('DOMContentLoaded', () => {
   checkEsptoolUpdate();
   checkPlatformio();
   // Открываем последний проект из истории (при отсутствии — PlatformIO)
-  restoreLastProject();
+  await restoreLastProject();
+  // Восстановить модалку выполняющегося процесса после перезагрузки страницы
+  await restoreModalProc();
   // Инициализация кнопок копирования из устройства
   updateCopyFromDeviceButton();
 });
@@ -3904,6 +4065,7 @@ function openBuildModal(){
 function closeBuildModal(){
   if(buildStream){ buildStream.close(); buildStream = null; }
   buildDone = true;
+  clearModalProc();
   document.getElementById('buildOverlay').classList.remove('active');
   const btn = document.querySelector('.btn-build');
   if(btn){ btn.disabled = false; btn.style.opacity = ''; }
@@ -3995,6 +4157,7 @@ function buildFinish(){
   if(hbtn){ hbtn.disabled = false; hbtn.style.opacity = ''; }
   if(buildStream){ buildStream.close(); buildStream = null; }
   buildDone = true;
+  clearModalProc();
 }
 
 async function startBuild(){
@@ -4012,6 +4175,7 @@ async function startBuild(){
   if(!d.success){ toast(d.error || 'Ошибка запуска сборки', 'error'); return; }
 
   openBuildModal();
+  saveModalProc({type:'build'});
   document.getElementById('buildSub').textContent =
     'Проект: ' + (currentProject.name === 'PlatformIO' ? 'PlatformIO' : `${currentProject.category} / ${currentProject.name}`);
 
@@ -4336,6 +4500,7 @@ function openOtaModal(deviceLabel){
 
 function closeOtaModal(){
   if(!otaDone) return;
+  clearModalProc();
   document.getElementById('otaOverlay').classList.remove('active');
   if(otaStream){ otaStream.close(); otaStream = null; }
 }
@@ -4371,6 +4536,7 @@ function otaFinish(){
   const btn = document.getElementById('otaCloseBtn');
   btn.disabled = false;
   btn.title = 'Закрыть';
+  clearModalProc();
 }
 
 function startOtaStream(){
@@ -4436,6 +4602,7 @@ function pickOtaMode(mode, fsMethod, deviceKey, deviceName){
       else if(mode === 'fs') parts.push(fsM === 'copy' ? 'копия FS' : 'образ FS');
       else parts.push('FS + прошивка', fsM === 'copy' ? 'копия FS' : 'образ FS');
       openOtaModal(parts.join(' · '));
+      saveModalProc({type:'ota', mode, fsMethod: fsM, deviceKey, deviceName, label: parts.join(' · ')});
       initOtaSteps(mode, fsM);
       startOtaStream();
     })
@@ -4666,6 +4833,7 @@ function openMeasureModal(){
 function closeMeasureModal(){
   if(measureStream){ measureStream.close(); measureStream = null; }
   measureDone = true;
+  clearModalProc();
   document.getElementById('measureOverlay').classList.remove('active');
 }
 
@@ -4679,6 +4847,7 @@ function measureFinish(){
   if(measureStream){ measureStream.close(); measureStream = null; }
   measureDone = true;
   setMeasureButton('Закрыть', 'Закрыть', true, closeMeasureModal);
+  clearModalProc();
 }
 
 async function abortMeasure(){
@@ -4726,6 +4895,7 @@ async function startMeasure(scope, modulePath, label, platScope){
   }
 
   openMeasureModal();
+  saveModalProc({type:'measure', scope, label: projLabel, platform: measurePlatform});
   // Во время запуска кнопка становится «Отмена» (прерывает скрипт, модал не закрывается).
   setMeasureButton('Отмена', 'Прервать замер', true, abortMeasure);
 
@@ -4920,6 +5090,7 @@ function closeModal(e){
   }
   // Если event не передан — клик по кнопке "Закрыть/Отмена"
   if(!e){
+    clearModalProc();
     overlay.classList.remove('active');
     noCloseOverlay = false;
     _modalPlusReturn = null; // отмена возврата в родительскую модалку
@@ -4936,6 +5107,7 @@ function closeModal(e){
   if(e.target !== overlay) return;
   if(noCloseOverlay) return;
   // Закрываем модалку
+  clearModalProc();
   overlay.classList.remove('active');
   noCloseOverlay = false;
   _modalPlusReturn = null; // отмена возврата в родительскую модалку

@@ -95,5 +95,126 @@
                 "esp32s2_4mb": 64
             }
         }
+    ],
+    "TM16XX": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 8588
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 16
+            }
+        }
+    ],
+    "U8g2lib": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 103708
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 1600
+            }
+        }
+    ],
+    "Ws2812b": [
+        {
+            "moduleVersion": "1.0.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 13996
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 96
+            }
+        }
+    ],
+    "AnalogBtn": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1388
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "BrokerMQTT": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 28212
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 16
+            }
+        }
+    ],
+    "ButtonIn": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 2160
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "ButtonOut": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1948
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Buzzer": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 13860
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 80
+            }
+        }
+    ],
+    "EctoControlAdapter": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 26840
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "Enconder": [
+        {
+            "moduleVersion": "1.5",
+            "usedFLASH": {
+                "esp32s2_4mb": 3020
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Ftp": [
+        {
+            "moduleVersion": "0.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 16856
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
     ]
 }
