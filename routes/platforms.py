@@ -20,7 +20,7 @@ def api_platforms():
         platforms.append({
             "name": p,
             "baseline_flash": pl.get("baseline_flash", 0),
-            # Версия прошивки последнего замера (FIRMWARE_VERSION из platforms.json)
+            # Версия прошивки последнего замера (FIRMWARE_VERSION из platforms.json — истории замеров)
             "baseline_version": pl.get("FIRMWARE_VERSION", ""),
         })
     return jsonify({
