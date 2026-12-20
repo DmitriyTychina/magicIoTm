@@ -4553,6 +4553,7 @@ let measureDone = false;
 let measureScope = '';
 let measurePlatScope = 'current';   // область замера базы: 'current' | 'all'
 let measurePlatform = '';           // платформа, выбранная на момент запуска замера
+let measureModulePath = '';         // путь модуля, выбранного на момент запуска замера
 let measureBaselineBefore = null;   // снапшот базовых размеров до замера базы
 
 // ==================== Замер базы: выбор области ====================
@@ -4661,6 +4662,7 @@ async function abortMeasure(){
 async function startMeasure(scope, modulePath, label, platScope){
   if(!currentProject){ toast('Сначала откройте проект', 'error'); return; }
   measureScope = scope;
+  measureModulePath = modulePath || '';
   measurePlatScope = platScope || 'current';
   // Снапшот базовых размеров до замера — для расчёта дельты по завершении
   measureBaselineBefore = scope === 'baseline' ? await fetchBaselineMap() : null;
@@ -4726,6 +4728,13 @@ async function startMeasure(scope, modulePath, label, platScope){
     await loadCompatibility();
     renderModules();
     updateGauge();
+    // Замер отдельного модуля: показываем его результаты (Flash/RAM)
+    if(!failed && measureScope === 'module'){
+      const comp = moduleCompat[measureModulePath];
+      if(comp && comp.sizeState === 'ok'){
+        msg.textContent = `✅ Замер размера модуля завершён успешно; ${comp.size || 0} B Flash, ${comp.ram || 0} B RAM.`;
+      }
+    }
   });
   measureStream.addEventListener('error', e => {
     let aborted = false, txt = 'Ошибка замера';
