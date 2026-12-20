@@ -130,28 +130,41 @@ def start(cfg):
 
 
 def event_stream():
-    """Генератор SSE-событий замера: log, done/error, finish."""
+    """Генератор SSE-событий замера: log, done/error, finish.
+
+    Строки лога и снимок состояния забираем под блокировкой _state["cond"],
+    но отдаём их (yield) уже без неё. Иначе блокировка удерживается на время
+    сетевой записи, и воркер замера встаёт на добавлении строк — при
+    перезагрузке страницы (когда сервер разом отдаёт весь накопленный лог)
+    это приводит к взаимной блокировке и «зависанию» страницы.
+    """
     idx = 0
     done_sent = False
     while True:
         with _state["cond"]:
-            while idx < len(_state["lines"]):
-                yield _sse("log", {"text": _state["lines"][idx]})
-                idx += 1
+            new_lines = _state["lines"][idx:]
+            idx += len(new_lines)
             finished = not _state["running"]
-            if finished and not done_sent:
-                done_sent = True
-                if _state["success"]:
-                    yield _sse("done", {"failed": _state["failed"]})
-                else:
-                    yield _sse("error", {
-                        "error": _state["error"],
-                        "aborted": _state["aborted"],
-                    })
-                yield _sse("finish", {})
-            if finished:
-                break
-            _state["cond"].wait(timeout=1.0)
+            success = _state["success"]
+            failed = _state["failed"]
+            aborted = _state["aborted"]
+            error = _state["error"]
+            # Если новых строк нет и замер ещё идёт — ждём обновления.
+            # Таймаут нужен, чтобы периодически перепроверять флаг завершения.
+            if not finished and not new_lines:
+                _state["cond"].wait(timeout=1.0)
+        # Отдача строк и итоговых событий — вне блокировки.
+        for text in new_lines:
+            yield _sse("log", {"text": text})
+        if finished and not done_sent:
+            done_sent = True
+            if success:
+                yield _sse("done", {"failed": failed})
+            else:
+                yield _sse("error", {"error": error, "aborted": aborted})
+            yield _sse("finish", {})
+        if finished:
+            break
 
 
 def _sse(event, data):

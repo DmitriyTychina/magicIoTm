@@ -4906,6 +4906,8 @@ function setMeasureTitle(title){
 
 function openMeasureModal(){
   document.getElementById('measureLog').textContent = '';
+  measureLogBuf = '';
+  measureLogFlushScheduled = false;
   document.getElementById('measureError').style.display = 'none';
   document.getElementById('measureSuccessMsg').style.display = 'none';
   measureDone = false;
@@ -4936,9 +4938,29 @@ function closeMeasureModal(){
   document.getElementById('measureOverlay').classList.remove('active');
 }
 
+// Буфер лога замера. При перезагрузке страницы сервер отдаёт весь накопленный
+// лог сразу (пакетом из тысяч строк). Если добавлять каждую строку через
+// el.textContent += ..., получается O(n²) и страница зависает. Поэтому копим
+// строки в буфере и вставляем их в DOM не чаще одного раза за кадр.
+let measureLogBuf = '';
+let measureLogFlushScheduled = false;
+
 function appendMeasureLog(text){
+  measureLogBuf += text + '\n';
+  if(measureLogFlushScheduled) return;
+  measureLogFlushScheduled = true;
+  requestAnimationFrame(flushMeasureLog);
+}
+
+function flushMeasureLog(){
+  measureLogFlushScheduled = false;
   const el = document.getElementById('measureLog');
-  el.textContent += text + '\n';
+  if(!el){ measureLogBuf = ''; return; }
+  if(measureLogBuf){
+    // appendChild текстового узла — O(1), в отличие от перезаписи всего textContent.
+    el.appendChild(document.createTextNode(measureLogBuf));
+    measureLogBuf = '';
+  }
   el.scrollTop = el.scrollHeight;
 }
 
