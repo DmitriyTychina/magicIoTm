@@ -130,8 +130,13 @@ def start(cfg):
     return True
 
 
-def event_stream():
-    """Генератор SSE-событий сборки: log, step, done/error, finish."""
+def event_stream(done_hook=None):
+    """Генератор SSE-событий сборки: log, step, done/error, finish.
+
+    done_hook(sizes) -> dict: необязательный колбэк, результат которого
+    подмешивается в событие 'done' (используется для отчёта о проверке
+    размеров после компиляции — см. core.config.build_size_check).
+    """
     idx = 0
     emitted_step = {}   # step_id -> уже отправленный status
     done_sent = False
@@ -151,7 +156,15 @@ def event_stream():
             if finished and not done_sent:
                 done_sent = True
                 if _state["success"]:
-                    yield _sse("done", {"sizes": _state["sizes"]})
+                    done_data = {"sizes": _state["sizes"]}
+                    if done_hook:
+                        try:
+                            extra = done_hook(_state["sizes"])
+                            if isinstance(extra, dict):
+                                done_data.update(extra)
+                        except Exception:  # noqa: BLE001 — отчёт не должен ломать сборку
+                            pass
+                    yield _sse("done", done_data)
                 else:
                     yield _sse("error", {
                         "step": _state["error_step"],

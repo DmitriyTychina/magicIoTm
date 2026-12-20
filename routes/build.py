@@ -5,12 +5,17 @@ from flask import Blueprint, request, jsonify, Response
 
 from core.builder import get_platformio_path, resolve_build_config, is_running, event_stream, get_status, start
 from core.measurer import is_running as measure_is_running
-from core.config import PROJECT_ROOT, ROOT_CONFIG_FILE, PLATFORMIO_INI_FILE, BASE_DIR, save_platform_fs_total, _project_dir
+from core.config import PROJECT_ROOT, ROOT_CONFIG_FILE, PLATFORMIO_INI_FILE, BASE_DIR, save_platform_fs_total, build_size_check, _project_dir
 from utils import projects
 
 logger = logging.getLogger(__name__)
 
 bp = Blueprint('build', __name__)
+
+
+def _size_report(sizes):
+    """Отчёт о проверке размеров после компиляции (для события 'done' сборки)."""
+    return build_size_check(sizes)
 
 
 @bp.route('/build/start', methods=['POST'])
@@ -40,7 +45,7 @@ def api_build_start():
 def api_build_stream():
     """SSE-поток событий сборки (лог, шаги, финал)."""
     def gen():
-        for chunk in event_stream():
+        for chunk in event_stream(done_hook=_size_report):
             yield chunk
         try:
             st = get_status()

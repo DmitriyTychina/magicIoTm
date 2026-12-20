@@ -336,6 +336,55 @@ def calc_size():
     return flash_pct, flash_used, tf, ram_pct, ram_used, tr
 
 
+def build_size_check(sizes):
+    """Сравнение собранной прошивки с partition и расчётным размером.
+
+    Вызывается после успешной сборки (sizes — результат _compute_sizes).
+    Возвращает словарь с результатами для отображения пользователю:
+      compiled_flash   — размер прошивки, выведенный компилятором (байт);
+      partition_total  — размер раздела app (partition) текущей платформы;
+      fits_partition   — влезает ли прошивка в partition;
+      estimated_flash  — расчётный размер (baseline + сумма активных модулей);
+      delta            — compiled - estimated (отклонение факта от расчёта);
+      base_missing     — нет замеренного baseline_flash для платформы;
+      modules_missing  — имена активных модулей без размера для платформы.
+    """
+    platform = globals_.current_platform
+    compiled_flash = int((sizes or {}).get("flash_used") or 0)
+    bf, tf, _br, _tr = get_platform_limits(platform)
+    # Размер partition: сначала из platforms.json, иначе — из вывода компилятора
+    partition_total = tf or int((sizes or {}).get("flash_total") or 0)
+
+    estimated_flash = calc_size()[1]
+
+    # Нет замеренного размера базы (baseline_flash == 0 / отсутствует)
+    base_missing = not bf
+
+    # Активные модули, для которых нет числового размера на текущей платформе
+    modules_missing = []
+    for mods in (globals_.current_config or {}).get("modules", {}).values():
+        if not isinstance(mods, list):
+            continue
+        for m in mods:
+            if not m.get("active"):
+                continue
+            name = m.get("path", "").split("/")[-1]
+            info = globals_.modinfo_cache.get(name, {})
+            if _module_size_state(info.get("usedFLASH", {}), platform) != "ok":
+                modules_missing.append(name)
+
+    return {
+        "platform": platform,
+        "compiled_flash": compiled_flash,
+        "partition_total": partition_total,
+        "fits_partition": (partition_total <= 0) or (compiled_flash <= partition_total),
+        "estimated_flash": estimated_flash,
+        "delta": compiled_flash - estimated_flash,
+        "base_missing": base_missing,
+        "modules_missing": modules_missing,
+    }
+
+
 def _project_dir(proj):
     """Каталог проекта (там, где лежат myProfile.json/platformio.ini)."""
     if projects.is_platformio(proj.get("name", "")):

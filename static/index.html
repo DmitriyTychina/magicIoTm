@@ -246,6 +246,12 @@ button.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent
 .size-card.danger .sc-fill{background:#f44336}
 @keyframes blink{50%{opacity:.3}}
 .build-error{background:rgba(244,67,54,.1);border:1px solid var(--danger);color:var(--danger);border-radius:6px;padding:8px 10px;font-size:12px;margin-bottom:12px}
+.build-sizecheck{border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:12px;margin-bottom:12px;display:flex;flex-direction:column;gap:6px}
+.build-sizecheck .sc-ok{color:var(--accent2);font-weight:600}
+.build-sizecheck .sc-bad{color:var(--danger);font-weight:600}
+.build-sizecheck .sc-warn{color:var(--warn)}
+.build-sizecheck .sc-row{color:var(--muted)}
+.build-sizecheck .sc-actions{display:flex;gap:8px;margin-top:4px}
 .build-success-msg{color:#4caf50;font-weight:600;margin-bottom:12px}
 .modal-actions .build-success-msg{margin-bottom:0;align-self:center;margin-right:auto}
 .measure-scope-list{display:flex;flex-direction:column;gap:8px}
@@ -454,6 +460,7 @@ body.dark .tok-bracket{background:#f9a825;color:#1a1a1a}
     <div class="build-steps" id="buildSteps"></div>
     <div class="build-log" id="buildLog"></div>
     <div class="build-sizes" id="buildSizes" style="display:none"></div>
+    <div class="build-sizecheck" id="buildSizeCheck" style="display:none"></div>
     <div class="build-error" id="buildError" style="display:none"></div>
     <div class="modal-actions">
       <div class="build-success-msg" id="buildSuccessMsg" style="display:none"></div>
@@ -3860,6 +3867,8 @@ function openBuildModal(){
   document.getElementById('buildLog').textContent = '';
   document.getElementById('buildSizes').style.display = 'none';
   document.getElementById('buildSizes').innerHTML = '';
+  document.getElementById('buildSizeCheck').style.display = 'none';
+  document.getElementById('buildSizeCheck').innerHTML = '';
   document.getElementById('buildError').style.display = 'none';
   document.getElementById('buildSuccessMsg').style.display = 'none';
   document.getElementById('buildCloseBtn').disabled = true;
@@ -3909,6 +3918,50 @@ function renderBuildSizes(s){
   document.getElementById('buildSizes').style.display = 'grid';
 }
 
+// Отчёт о проверке размеров после компиляции: сравнение с partition и расчётом,
+// предложение пересчитать размеры базы/модулей при их отсутствии.
+function renderSizeCheck(d){
+  const el = document.getElementById('buildSizeCheck');
+  if(!el || !d) return;
+  const rows = [];
+  const pct = d.partition_total > 0 ? Math.round(d.compiled_flash / d.partition_total * 100) : 0;
+
+  // 1) Сравнение с разделом прошивки (partition)
+  if(d.partition_total > 0){
+    if(d.fits_partition){
+      rows.push(`<div class="sc-ok">✓ Прошивка помещается в раздел прошивки: ${formatBytes(d.compiled_flash)} из ${formatBytes(d.partition_total)} (${pct}%)</div>`);
+    }else{
+      const over = d.compiled_flash - d.partition_total;
+      rows.push(`<div class="sc-bad">✗ Прошивка НЕ помещается в раздел прошивки: ${formatBytes(d.compiled_flash)} &gt; ${formatBytes(d.partition_total)} (переполнение на ${formatBytes(over)})</div>`);
+    }
+  }
+
+  // 2) Сравнение факта с расчётным размером (база + активные модули)
+  if(d.estimated_flash > 0){
+    const sign = d.delta >= 0 ? '+' : '−';
+    rows.push(`<div class="sc-row">Расчётный размер (база + модули): ${formatBytes(d.estimated_flash)} · факт: ${formatBytes(d.compiled_flash)} · отклонение: ${sign}${formatBytes(Math.abs(d.delta))}</div>`);
+  }
+
+  // 3) Предложение пересчёта при отсутствии размеров
+  const needBase = !!d.base_missing;
+  const needMods = Array.isArray(d.modules_missing) && d.modules_missing.length > 0;
+  if(needBase){
+    rows.push(`<div class="sc-warn">⚠ Нет замеренного размера базы для платформы ${esc(d.platform || '')}.</div>`);
+  }
+  if(needMods){
+    rows.push(`<div class="sc-warn">⚠ Нет размера для ${d.modules_missing.length} актив. модуль(ей): ${d.modules_missing.map(esc).join(', ')}.</div>`);
+  }
+  if(needBase || needMods){
+    const btns = [];
+    if(needBase) btns.push(`<button class="btn-sm" onclick="showBaselineScopeModal()">Пересчитать базу</button>`);
+    if(needMods) btns.push(`<button class="btn-sm" onclick="closeBuildModal(); startMeasure('profile','','Активные модули профиля')">Пересчитать модули</button>`);
+    rows.push(`<div class="sc-actions">${btns.join('')}</div>`);
+  }
+
+  el.innerHTML = rows.join('');
+  el.style.display = 'block';
+}
+
 function buildFinish(){
   const btn = document.getElementById('buildCloseBtn');
   btn.disabled = false;
@@ -3945,6 +3998,7 @@ async function startBuild(){
   buildStream.addEventListener('done', e => {
     const d = JSON.parse(e.data);
     if(d.sizes) renderBuildSizes(d.sizes);
+    renderSizeCheck(d);
     const msg = document.getElementById('buildSuccessMsg');
     msg.style.display = 'block';
     msg.textContent = '✅ Прошивка успешно собрана.';
