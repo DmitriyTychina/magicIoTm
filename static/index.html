@@ -289,6 +289,12 @@ textarea{resize:vertical;min-height:60px;font-family:inherit}
 .progress-track{height:10px;background:var(--border);border-radius:5px;overflow:hidden}
 .progress-fill{height:100%;width:0;background:var(--accent);transition:width .25s ease}
 .progress-label{margin-top:8px;font-size:12px;color:var(--muted);word-break:break-all}
+/* Прогресс замера модулей */
+.measure-progress{margin:10px 0 6px}
+.measure-progress .progress-track{height:10px;background:var(--border);border-radius:5px;overflow:hidden;margin-bottom:6px}
+.measure-progress .progress-fill{height:100%;width:0;background:var(--accent2);transition:width .25s ease}
+.measure-progress .measure-meta{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap}
+.measure-progress .measure-module{font-size:12px;color:var(--text);word-break:break-all;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:4px 8px;max-height:64px;overflow-y:auto}
 .devmgr-panels{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
 .devmgr-panel{flex:1;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;min-height:0}
 .devmgr-panel-head{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border)}
@@ -474,6 +480,14 @@ body.dark .tok-bracket{background:#f9a825;color:#1a1a1a}
   <div class="modal build-modal">
     <h3 id="measureTitle">⚖️ Замер размера модулей</h3>
     <div class="build-sub" id="measureSub">—</div>
+    <div class="measure-progress" id="measureProgressWrap" style="display:none">
+      <div class="progress-track"><div class="progress-fill" id="measureProgressFill"></div></div>
+      <div class="measure-meta">
+        <span id="measureProgressText">—</span>
+        <span id="measureEtaText">—</span>
+      </div>
+      <div id="measureCurrentModule" class="measure-module">—</div>
+    </div>
     <div class="build-log" id="measureLog"></div>
     <div class="build-error" id="measureError" style="display:none"></div>
     <div class="modal-actions">
@@ -3173,9 +3187,20 @@ async function restoreMeasureProc(saved){
   measurePlatform = saved.platform || '';
   const sub = document.getElementById('measureSub');
   if(sub) sub.textContent = saved.label || 'Замер размера…';
+  // Восстанавливаем прогресс из сохранённого состояния, если есть
+  if(saved.totalModules){ measureTotalModules = saved.totalModules; }
+  if(saved.doneModules){ measureDoneModules = saved.doneModules; }
+  if(saved.currentModule){ measureCurrentModuleName = saved.currentModule; }
+  updateMeasureProgressUI();
+  const mwrap = document.getElementById('measureProgressWrap');
+  if(mwrap){ mwrap.style.display = ''; }
   setMeasureButton('Отмена', 'Прервать замер', true, abortMeasure);
   measureStream = new EventSource('/api/measure/stream');
-  measureStream.addEventListener('log', e => appendMeasureLog(JSON.parse(e.data).text));
+  measureStream.addEventListener('log', e => {
+    const text = JSON.parse(e.data).text;
+    appendMeasureLog(text);
+    parseMeasureProgress(text);
+  });
   measureStream.addEventListener('done', async e => {
     let failed = false;
     try{ failed = !!(JSON.parse(e.data).failed); }catch(_){}
@@ -4751,6 +4776,12 @@ let measurePlatScope = 'current';   // область замера базы: 'cu
 let measurePlatform = '';           // платформа, выбранная на момент запуска замера
 let measureModulePath = '';         // путь модуля, выбранного на момент запуска замера
 let measureBaselineBefore = null;   // снапшот базовых размеров до замера базы
+// Прогресс замера модулей
+let measureTotalModules = 0;        // всего модулей для измерения
+let measureDoneModules = 0;         // уже обработано модулей
+let measureModuleTimes = [];        // время обработки каждого модуля (мс) для ETA
+let measureModuleStartTime = null;  // время начала текущего модуля
+let measureCurrentModuleName = '';  // имя модуля, обрабатываемого сейчас
 
 // ==================== Замер базы: выбор области ====================
 function showBaselineScopeModal(){
@@ -4827,6 +4858,22 @@ function openMeasureModal(){
   document.getElementById('measureError').style.display = 'none';
   document.getElementById('measureSuccessMsg').style.display = 'none';
   measureDone = false;
+  // Сброс прогресса
+  const wrap = document.getElementById('measureProgressWrap');
+  if(wrap){ wrap.style.display = 'none'; }
+  const fill = document.getElementById('measureProgressFill');
+  if(fill){ fill.style.width = '0%'; }
+  const pt = document.getElementById('measureProgressText');
+  if(pt){ pt.textContent = '—'; }
+  const et = document.getElementById('measureEtaText');
+  if(et){ et.textContent = '—'; }
+  const cm = document.getElementById('measureCurrentModule');
+  if(cm){ cm.textContent = '—'; }
+  measureTotalModules = 0;
+  measureDoneModules = 0;
+  measureModuleTimes = [];
+  measureModuleStartTime = null;
+  measureCurrentModuleName = '';
   document.getElementById('measureOverlay').classList.add('active');
 }
 
@@ -4843,11 +4890,84 @@ function appendMeasureLog(text){
   el.scrollTop = el.scrollHeight;
 }
 
+// Парсит строки лога measure.py и обновляет прогресс-блок замера:
+//   «Всего сборок: baseline × N + M модулей» — общее число модулей
+//   [{idx}/{total}] {имя} (...) — текущий модуль и прогресс
+function parseMeasureProgress(text){
+  // Общее число модулей (из строки этапа 2)
+  const mTotal = text.match(/Всего сборок:\s*baseline\s*×\s*\d+\s*\+\s*(\d+)\s*модули/);
+  if(mTotal){
+    measureTotalModules = parseInt(mTotal[1], 10) || 0;
+    measureDoneModules = 0;
+    measureModuleTimes = [];
+    measureModuleStartTime = Date.now();
+    updateMeasureProgressUI();
+    return;
+  }
+  // Текущий модуль: [{idx}/{total}] {имя} (...)
+  const mCur = text.match(/\[(\d+)\/(\d+)\]\s*([^—(]+?)\s*\(/);
+  if(mCur && measureTotalModules > 0){
+    const idx = parseInt(mCur[1], 10);
+    const name = mCur[3].replace(/[\[\]]/g,'').trim();
+    if(name && name !== measureCurrentModuleName){
+      // Завершили предыдущий модуль — засекаем время
+      if(measureModuleStartTime && measureCurrentModuleName){
+        measureModuleTimes.push(Date.now() - measureModuleStartTime);
+      }
+      measureCurrentModuleName = name;
+      measureModuleStartTime = Date.now();
+      measureDoneModules = idx - 1;
+    }
+    updateMeasureProgressUI();
+  }
+}
+
+function updateMeasureProgressUI(){
+  const wrap = document.getElementById('measureProgressWrap');
+  if(!wrap) return;
+  const fill = document.getElementById('measureProgressFill');
+  const pt = document.getElementById('measureProgressText');
+  const et = document.getElementById('measureEtaText');
+  const cm = document.getElementById('measureCurrentModule');
+  const done = measureDoneModules;
+  const total = measureTotalModules;
+  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  if(fill){ fill.style.width = Math.min(pct,100) + '%'; }
+  if(pt){ pt.textContent = total > 0 ? done + ' из ' + total + ' модулей' : '—'; }
+  if(cm){ cm.textContent = measureCurrentModuleName || '—'; }
+  // ETA
+  if(et){
+    if(total > 0 && done > 0 && measureModuleTimes.length > 0){
+      const avg = measureModuleTimes.reduce((a,b)=>a+b,0) / measureModuleTimes.length;
+      const remaining = total - done;
+      const ms = avg * remaining;
+      et.textContent = '≈ ' + formatEta(ms) + ' осталось';
+    } else {
+      et.textContent = '—';
+    }
+  }
+}
+
+function formatEta(ms){
+  if(ms < 1000) return '<1 сек';
+  const s = Math.round(ms / 1000);
+  if(s < 60) return s + ' сек';
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if(m < 60) return m + ' мин ' + (r ? r + ' сек' : '');
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  return h + ' ч ' + (mm ? mm + ' мин' : '');
+}
+
 function measureFinish(){
   if(measureStream){ measureStream.close(); measureStream = null; }
   measureDone = true;
   setMeasureButton('Закрыть', 'Закрыть', true, closeMeasureModal);
   clearModalProc();
+  // Скрываем прогресс-блок
+  const wrap = document.getElementById('measureProgressWrap');
+  if(wrap){ wrap.style.display = 'none'; }
 }
 
 async function abortMeasure(){
@@ -4895,12 +5015,21 @@ async function startMeasure(scope, modulePath, label, platScope){
   }
 
   openMeasureModal();
-  saveModalProc({type:'measure', scope, label: projLabel, platform: measurePlatform});
+  saveModalProc({type:'measure', scope, label: projLabel, platform: measurePlatform,
+    totalModules: measureTotalModules, doneModules: measureDoneModules,
+    currentModule: measureCurrentModuleName});
+  // Показываем блок прогресса замера
+  const mwrap = document.getElementById('measureProgressWrap');
+  if(mwrap){ mwrap.style.display = ''; }
   // Во время запуска кнопка становится «Отмена» (прерывает скрипт, модал не закрывается).
   setMeasureButton('Отмена', 'Прервать замер', true, abortMeasure);
 
   measureStream = new EventSource('/api/measure/stream');
-  measureStream.addEventListener('log', e => appendMeasureLog(JSON.parse(e.data).text));
+  measureStream.addEventListener('log', e => {
+    const text = JSON.parse(e.data).text;
+    appendMeasureLog(text);
+    parseMeasureProgress(text);
+  });
   measureStream.addEventListener('done', async e => {
     let failed = false;
     try{ failed = !!(JSON.parse(e.data).failed); }catch(_){}
