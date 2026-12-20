@@ -1201,11 +1201,11 @@ def read_firmware_version():
     try:
         text = const_path.read_text(encoding="utf-8", errors="replace")
         m = re.search(
-            r'^[ \t]*#[ \t]*define[ \t]+FIRMWARE_VERSION[ \t]+"([^"]*)"',
+            r'^[ \t]*#[ \t]*define[ \t]+FIRMWARE_VERSION[ \t]+("?)([^\s"]+)\1',
             text, re.MULTILINE,
         )
         if m:
-            return m.group(1)
+            return m.group(2)
     except OSError:
         pass
     return "unknown"
