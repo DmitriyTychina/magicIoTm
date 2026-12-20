@@ -169,15 +169,21 @@ def api_open_project(category, name):
     config = projects.load_project_config(category, name)
     if config is None:
         return jsonify({"success": False, "error": "Проект не найден"}), 404
+    data = request.get_json(silent=True) or {}
+    # silent=True: без Content-Type запрос приходит как form/empty — не падаем
+    restore = bool(data.get('restore'))
     globals_.current_project = {"category": category, "name": name}
     globals_.current_config = config
-    projects.save_history(category, name)
+    if not restore:
+        # Явное открытие пользователем — запоминаем; восстановление не меняет историю
+        projects.save_history(category, name)
     about = projects.load_project_about(category, name)
-    # Определяем платформу из конфига
+    # Определяем платформу из конфига;
+    # при восстановлении сохраняем платформу, выбранную на момент перезагрузки
     de = config.get("projectProp", {}).get("platformio", {}).get("default_envs", "")
-    if de:
+    if de and not (restore and globals_.current_platform):
         globals_.current_platform = de
-    logger.info(f"Открыт проект: {category}/{name}")
+    logger.info(f"Открыт проект: {category}/{name}" + (" (восстановление)" if restore else ""))
     return jsonify({"success": True, "config": config, "about": about, "platform": globals_.current_platform})
 
 
@@ -192,13 +198,19 @@ def api_open_platformio():
         return jsonify({"success": False, "error": "myProfile.json не найден"}), 404
     with open(ROOT_CONFIG_FILE, 'r', encoding='utf-8') as f:
         config = json.load(f)
+    data = request.get_json(silent=True) or {}
+    restore = bool(data.get('restore'))
     globals_.current_project = {"category": projects.PLATFORMIO_PROJECT, "name": projects.PLATFORMIO_PROJECT}
     globals_.current_config = config
-    # Платформа по умолчанию из конфига
+    if not restore:
+        # Явное открытие пользователем — запоминаем; восстановление не меняет историю
+        projects.save_history(projects.PLATFORMIO_PROJECT, projects.PLATFORMIO_PROJECT)
+    # Платформа по умолчанию из конфига;
+    # при восстановлении сохраняем платформу, выбранную на момент перезагрузки
     de = config.get("projectProp", {}).get("platformio", {}).get("default_envs", "")
-    if de:
+    if de and not (restore and globals_.current_platform):
         globals_.current_platform = de
-    logger.info(f"Открыт проект: {projects.PLATFORMIO_PROJECT}")
+    logger.info(f"Открыт проект: {projects.PLATFORMIO_PROJECT}" + (" (восстановление)" if restore else ""))
     return jsonify({
         "success": True,
         "config": config,
@@ -212,7 +224,19 @@ def api_open_platformio():
 def api_last_project():
     hist = projects.load_history()
     if not hist:
+        # Нет истории — отдаём проект PlatformIO по умолчанию, чтобы фронтенд
+        # не дублировал эту логику (конфиг PlatformIO лежит в корневом myProfile.json)
+        if os.path.exists(ROOT_CONFIG_FILE):
+            return jsonify({"success": True, "project": {
+                "category": projects.PLATFORMIO_PROJECT,
+                "name": projects.PLATFORMIO_PROJECT,
+            }})
         return jsonify({"success": True, "project": None})
+    # Защищённый проект PlatformIO не лежит в projects/ — проверяем корневой myProfile.json
+    if projects.is_platformio(hist.get("name", "")):
+        if not os.path.exists(ROOT_CONFIG_FILE):
+            return jsonify({"success": True, "project": None})
+        return jsonify({"success": True, "project": hist})
     # Проверяем, существует ли ещё
     path = os.path.join(projects.PROJECTS_DIR, hist.get("category", ""), hist.get("name", ""))
     if not os.path.exists(os.path.join(path, projects.CONFIG_FILENAME)):

@@ -3074,11 +3074,30 @@ document.addEventListener('DOMContentLoaded', () => {
   connectWifiAntenna();   // поиск AP-сетей модулей (кнопка 📶 в списке устройств)
   checkEsptoolUpdate();
   checkPlatformio();
-  // По умолчанию открываем проект PlatformIO
-  openProject('_main_', 'PlatformIO');
+  // Открываем последний проект из истории (при отсутствии — PlatformIO)
+  restoreLastProject();
   // Инициализация кнопок копирования из устройства
   updateCopyFromDeviceButton();
 });
+
+// Восстановление последнего открытого проекта при загрузке страницы:
+// выделяет его в дереве и открывает без изменения истории
+async function restoreLastProject(){
+  let target = null;
+  try{
+    const r = await fetch('/api/projects/last');
+    const d = await r.json();
+    if(d.success && d.project) target = d.project;
+  }catch(_){}
+  if(target && target.name === 'PlatformIO'){
+    await openProject(target.category || '_main_', 'PlatformIO', false, true);
+  } else if(target && target.category && target.name){
+    await openProject(target.category, target.name, false, true);
+  } else {
+    // Нет истории / проект удалён — по умолчанию PlatformIO
+    await openProject('_main_', 'PlatformIO', false, true);
+  }
+}
 
 // ==================== Theme ====================
 function toggleTheme(){
@@ -3162,18 +3181,24 @@ function updatePlatformioActive(){
   el.classList.toggle('active', !!(currentProject && currentProject.name === 'PlatformIO'));
 }
 
-async function openProject(cat, name, skipConfirm){
+async function openProject(cat, name, skipConfirm, restore){
   // Смена проекта закрывает редакторы устройства и проекта — при правках модалка.
   // skipConfirm: вызов после собственной проверки exitDevice (без двойного вопроса).
+  // restore: восстановление последнего проекта при загрузке — не меняет историю.
   if(!skipConfirm && !await confirmLeaveEditors()) return;
   // Проект PlatformIO открывается через специальный endpoint
-  let url;
+  let url, body;
   if(name === 'PlatformIO'){
     url = '/api/platformio/open';
   } else {
     url = `/api/projects/${encodeURIComponent(cat)}/${encodeURIComponent(name)}/open`;
   }
-  const r = await fetch(url, {method:'POST'});
+  body = restore ? JSON.stringify({restore: true}) : undefined;
+  const r = await fetch(url, {
+    method:'POST',
+    headers: restore ? {'Content-Type':'application/json'} : undefined,
+    body
+  });
   const d = await r.json();
   if(!d.success){ toast(d.error||'Ошибка', 'error'); return; }
   // Единое выделение: снимаем активность с устройств и закрываем менеджер устройства.
