@@ -49,14 +49,45 @@ IoTManager (на одном уровне, без вложенности в `tool
 
 Путь к IoTManager вычисляется относительно (`<родитель magiciotm>/IoTManager`,
 см. `iotm_paths.py`). При необходимости его можно переопределить переменной
-окружения `IOTM_ROOT` (например, чтобы панель работала с другим клоном/веткой).
+окружения `IOTM_SOURCE_ROOT` (например, чтобы панель работала с другим клоном/веткой).
+
+### Песочница: IoTManager не изменяется
+
+Сборка и замер размеров по своей природе пишут рядом с исходниками
+(`src/modules/API.cpp`, `platformio.ini`, `.pio/build`, `data_svelte`, образы ФС).
+Чтобы не трогать смежный репозиторий, панель работает в **рабочей копии** —
+`.iotm_sandbox/` внутри magicIoTm (gitignored, см. `utils/sandbox.py`).
+
+- `IOTM_SOURCE_ROOT` — настоящий IoTManager: только чтение (список модулей и
+  платформ, исходники для синхронизации).
+- `IOTM_ROOT` — песочница: именно сюда пишут PrepareProject, PlatformIO и measure.py.
+  Путь можно переопределить переменной `IOTM_SANDBOX_ROOT` (например, на быстрый диск).
+
+**Размеры модулей хранятся отдельно от `modinfo.json`** — в
+`measure_size/modinfo_sizes.json` (см. `utils/mod_sizes.py`). `modinfo.json`
+принадлежит IoTManager и приходит из него при синхронизации, поэтому панель
+его не изменяет (раньше `measure.py` дописывал туда `sizeInfo`).
+Формат — **история по версиям** модуля: `{ "<модуль>": [ {moduleVersion,
+usedFLASH, usedRAM}, ... ] }`. При смене версии добавляется новая запись
+(старая сохраняется) — для будущего показа истории размеров версий.
+Актуальной считается запись с `moduleVersion` = `about.moduleVersion` модуля.
+
+**Проверка версий перед синхронизацией.** Перед сборкой/замером панель
+сравнивает версии IoTManager (`FIRMWARE_VERSION` из `include/Const.h` и git
+HEAD) и `about.moduleVersion` каждого модуля в источнике с тем, что записано
+в снимке песочницы (`.iotm_sandbox/.sandbox_versions.json`). Если что-то
+обновилось, API возвращает `409` с `code: "sandbox_sync"` и списком изменений
+(`/api/sandbox/status`), а UI спрашивает пользователя: обновить песочницу
+(и пересчитать ли размеры — все/только изменившихся модулей) или отменить.
+Согласие — `POST /api/sandbox/sync` (или `sync: true` в `/api/build/start`,
+`/api/measure/start`); исходный IoTManager при этом не меняется.
 
 ## Структура проекта
 
 ```
 magiciotm/
 ├── app.py                  # Точка входа: Flask, CORS, регистрация Blueprint'ов, init()
-├── iotm_paths.py           # MAGICIOTM_ROOT + IOTM_ROOT (путь к IoTManager)
+├── iotm_paths.py           # MAGICIOTM_ROOT, IOTM_SOURCE_ROOT, IOTM_ROOT (песочница)
 ├── state/globals.py        # Глобальное состояние (проект, кэши, устройства, блокировки)
 ├── core/                   # Бизнес-логика
 │   ├── config.py           # Платформы, modinfo, размеры FLASH/RAM/FS, совместимость
@@ -77,7 +108,7 @@ magiciotm/
 │   ├── esptool_tools.py    # Проверка/установка/обновление esptool
 │   └── ws_client.py        # WebSocket/HTTP-клиент к устройствам (RAM/FS, запись)
 ├── measure_size/           # Замер размеров модулей (своя копия, независимая от IoTManager)
-│   ├── measure.py          # Скрипт замера (корень IoTManager — соседняя папка / IOTM_ROOT)
+│   ├── measure.py          # Скрипт замера (работает в песочнице IOTM_ROOT, см. utils/sandbox.py)
 │   └── platforms.json      # Кэш платформ (baseline/total)
 ├── static/index.html       # Frontend (SPA, vanilla JS); favicon.png
 ├── projects/               # Проекты пользователя (gitignored)

@@ -166,11 +166,29 @@ def _worker(cfg):
     try:
         _append_line("Замер размера модулей: " + cfg.get("label", ""))
         _append_line("> " + " ".join(cmd))
+        # Замер идёт в рабочей копии (.iotm_sandbox) — синхронизируем её с IoTManager,
+        # чтобы measure.py не писал modinfo.json/API.cpp/подготовленные профили в исходный
+        # репозиторий прошивки.
+        try:
+            from utils import sandbox
+            sandbox.prepare_for_build(force=True)
+            _append_line("Песочница замера: " + sandbox.sandbox_root())
+        except Exception as e:  # noqa: BLE001
+            _append_line(f"[sandbox] Не удалось синхронизировать песочницу: {e}")
         # Принудительно включаем UTF-8 у дочернего процесса: measure.py выводит
         # юникод-символы (✓/✗), которые при pipe в Windows могут кодироваться в cp1251.
         env = os.environ.copy()
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONUTF8"] = "1"
+        # Пути для дочерних процессов: measure.py живёт рядом с песочницей и
+        # должен править её, а не исходный IoTManager.
+        try:
+            from iotm_paths import IOTM_ROOT, IOTM_SOURCE_ROOT, MAGICIOTM_ROOT
+            env["IOTM_ROOT"] = IOTM_ROOT
+            env["IOTM_SOURCE_ROOT"] = IOTM_SOURCE_ROOT
+            env["MAGICIOTM_ROOT"] = MAGICIOTM_ROOT
+        except Exception:  # noqa: BLE001
+            pass
         # Отключаем блочную буферизацию stdout у дочернего процесса, иначе вывод
         # measure.py (и вложенного pio) не появляется в модальном окне в реальном времени.
         env["PYTHONUNBUFFERED"] = "1"

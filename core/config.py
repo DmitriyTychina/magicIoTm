@@ -16,21 +16,51 @@ import logging
 
 from utils import projects
 import state.globals as globals_
-from iotm_paths import MAGICIOTM_ROOT, IOTM_ROOT
+from iotm_paths import MAGICIOTM_ROOT, IOTM_ROOT, IOTM_SOURCE_ROOT
 
 # ==================== Логирование ====================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger(__name__)
 
 # ==================== Пути ====================
-# PROJECT_ROOT — корень репозитория прошивки IoTManager (соседняя папка, см. iotm_paths).
-# Это рабочая директория для pio/PrepareProject; от неё считаются относительные
-# пути platformio.ini (src/, include/, data_svelte, .pio/build и т.п.).
+# PROJECT_ROOT — рабочее дерево прошивки: ПЕСОЧНИЦА (см. utils/sandbox.py),
+# а не сам IoTManager. Это рабочая директория для pio/PrepareProject; от неё
+# считаются относительные пути platformio.ini (src/, include/, data_svelte,
+# .pio/build и т.п.). Сборка и замер пишут только сюда — исходный
+# репозиторий IoTManager (IOTM_SOURCE_ROOT) не изменяется.
 PROJECT_ROOT = IOTM_ROOT
+SOURCE_ROOT = IOTM_SOURCE_ROOT
 ROOT_CONFIG_FILE = os.path.join(PROJECT_ROOT, 'myProfile.json')
+ROOT_SOURCE_CONFIG_FILE = os.path.join(SOURCE_ROOT, 'myProfile.json')
 MODULES_SRC_DIR = os.path.join(PROJECT_ROOT, 'src', 'modules')
+SOURCE_MODULES_DIR = os.path.join(SOURCE_ROOT, 'src', 'modules')
 PLATFORMIO_INI_FILE = os.path.join(PROJECT_ROOT, 'platformio.ini')
+SOURCE_PLATFORMIO_INI_FILE = os.path.join(SOURCE_ROOT, 'platformio.ini')
 # Скрипт замера размеров теперь живёт в этом репозитории (magiciotm/measure_size),
+
+
+def root_config_file():
+    """myProfile.json проекта PlatformIO: из песочницы, если уже есть, иначе из источника.
+
+    Источник (IoTManager) — только чтение: пока песочница не синхронизирована,
+    читаем шаблон прямо оттуда.
+    """
+    if os.path.isfile(ROOT_CONFIG_FILE):
+        return ROOT_CONFIG_FILE
+    if os.path.isfile(ROOT_SOURCE_CONFIG_FILE):
+        return ROOT_SOURCE_CONFIG_FILE
+    return ROOT_CONFIG_FILE
+
+
+def root_ini_file():
+    """platformio.ini проекта PlatformIO: из песочницы или (пока) из источника."""
+    if os.path.isfile(PLATFORMIO_INI_FILE):
+        return PLATFORMIO_INI_FILE
+    if os.path.isfile(SOURCE_PLATFORMIO_INI_FILE):
+        return SOURCE_PLATFORMIO_INI_FILE
+    return PLATFORMIO_INI_FILE
+
+
 # platforms.json — тоже здесь (своя копия, независимая от IoTManager).
 PLATFORMS_FILE = os.path.join(MAGICIOTM_ROOT, 'measure_size', 'platforms.json')
 MEASURE_SCRIPT = os.path.join(MAGICIOTM_ROOT, 'measure_size', 'measure.py')
@@ -132,13 +162,27 @@ def read_firmware_version():
     return "unknown"
 
 
+def _source_ini_path(ini_path=None):
+    """Путь к platformio.ini исходного IoTManager (для чтения списка платформ).
+
+    Список env читается из настоящего репозитория: секции env:*_fromitems в
+    песочнице дописывает PrepareProject.py, а состав платформ должен отражать
+    актуальный IoTManager. Если исходного файла нет — берётся рабочая копия.
+    """
+    if ini_path:
+        return ini_path
+    if os.path.isfile(SOURCE_PLATFORMIO_INI_FILE):
+        return SOURCE_PLATFORMIO_INI_FILE
+    return PLATFORMIO_INI_FILE
+
+
 def load_platformio_envs(ini_path=None):
     """Получение списка платформ из platformio.ini (секции [env:*]).
 
     Исключаются вспомогательные секции вида *_fromitems.
     Возвращает список имён платформ в порядке появления в файле.
     """
-    ini_path = ini_path or PLATFORMIO_INI_FILE
+    ini_path = _source_ini_path(ini_path)
     envs = []
     try:
         with open(ini_path, 'r', encoding='utf-8') as f:
@@ -164,13 +208,13 @@ def get_project_platformio_path(proj=None):
     собственного platformio.ini — используется корневой platformio.ini.
     """
     if not proj:
-        return PLATFORMIO_INI_FILE
+        return root_ini_file() if os.path.isfile(root_ini_file()) else PLATFORMIO_INI_FILE
     if projects.is_platformio(proj.get("name", "")):
-        return PLATFORMIO_INI_FILE
+        return root_ini_file()
     path = os.path.join(projects.PROJECTS_DIR, proj.get("category", ""), proj.get("name", ""), "platformio.ini")
     if os.path.exists(path):
         return path
-    return PLATFORMIO_INI_FILE
+    return root_ini_file()
 
 
 def get_platformio_platforms():
@@ -179,38 +223,59 @@ def get_platformio_platforms():
     return load_platformio_envs(ini)
 
 
+def _load_modinfo(fp):
+    """Читает один modinfo.json в компактную запись кэша (или None)."""
+    with open(fp, 'r', encoding='utf-8') as f:
+        info = json.load(f)
+    name = os.path.basename(os.path.dirname(fp))
+    about = info.get("about", {})
+    # sizeInfo — массив, берём первый элемент
+    size_info_list = info.get("sizeInfo", [])
+    used_flash = {}
+    used_ram = {}
+    if size_info_list and isinstance(size_info_list, list):
+        si = size_info_list[0]
+        used_flash = si.get("usedFLASH", {})
+        used_ram = si.get("usedRAM", {})
+    return name, {
+        "usedFLASH": used_flash,
+        "usedRAM": used_ram,
+        "usedLibs": info.get("usedLibs", {}),
+        "about": about,
+    }
+
+
 def scan_modinfo():
     """Сканирование всех modinfo.json.
+
+    Список модулей и их состав (about, usedLibs) берутся из НАСТОЯЩЕГО IoTManager
+    (SOURCE_MODULES_DIR, только чтение). modinfo.json в источнике НЕ содержит
+    размеров (и не содержит их в песочнице — она синхронизируется).
+
+    Размеры (usedFLASH/usedRAM) читаются из отдельного файла замера
+    measure_size/modinfo_sizes.json (см. utils/mod_sizes.py): measure.py пишет
+    туда, а не в modinfo.json.
 
     Заполняется локальный словарь, затем кэш подменяется целиком: запросы,
     пришедшие во время сканирования (оно может идти сотни миллисекунд),
     видят либо старый, либо новый кэш, но не пустой.
     """
     new_cache = {}
-    pattern = os.path.join(MODULES_SRC_DIR, '**', 'modinfo.json')
-    files = glob.glob(pattern, recursive=True)
-    for fp in files:
+    source_files = glob.glob(os.path.join(SOURCE_MODULES_DIR, '**', 'modinfo.json'), recursive=True)
+    for fp in source_files:
         try:
-            with open(fp, 'r', encoding='utf-8') as f:
-                info = json.load(f)
-            name = os.path.basename(os.path.dirname(fp))
-            about = info.get("about", {})
-            # sizeInfo — массив, берём первый элемент
-            size_info_list = info.get("sizeInfo", [])
-            used_flash = {}
-            used_ram = {}
-            if size_info_list and isinstance(size_info_list, list):
-                si = size_info_list[0]
-                used_flash = si.get("usedFLASH", {})
-                used_ram = si.get("usedRAM", {})
-            new_cache[name] = {
-                "usedFLASH": used_flash,
-                "usedRAM": used_ram,
-                "usedLibs": info.get("usedLibs", {}),
-                "about": about,
-            }
+            name, record = _load_modinfo(fp)
+            new_cache[name] = record
         except Exception as e:
             logger.error(f"modinfo {fp}: {e}")
+
+    # Размеры — из отдельного файла замеров (не из modinfo.json).
+    try:
+        from utils import mod_sizes
+        mod_sizes.merge_into_cache(new_cache)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"modinfo_sizes.json: {e}")
+
     globals_.modinfo_cache = new_cache
     logger.info(f"Кэш modinfo: {len(new_cache)} модулей")
 

@@ -16,6 +16,7 @@ from core.config import (
     PROJECT_ROOT, ROOT_CONFIG_FILE, PLATFORMIO_INI_FILE,
     PLATFORMS_FILE, MEASURE_SCRIPT, BASE_DIR,
     get_project_platformio_path, _project_dir,
+    root_config_file, root_ini_file,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,8 +58,9 @@ def get_platformio_path():
 def resolve_build_config(proj, config):
     """Формирует cfg для build.start() по текущему проекту."""
     if projects.is_platformio(proj.get("name", "")):
-        profile = ROOT_CONFIG_FILE
-        ini = PLATFORMIO_INI_FILE
+        # Песочница; пока она не синхронизирована — читаем из IoTManager (только чтение).
+        profile = root_config_file()
+        ini = root_ini_file()
     else:
         proj_dir = os.path.join(projects.PROJECTS_DIR, proj.get("category", ""), proj.get("name", ""))
         profile = os.path.join(proj_dir, projects.CONFIG_FILENAME)

@@ -10,7 +10,8 @@ import shutil
 import state.globals as globals_
 from flask import Blueprint, request, jsonify
 from utils import projects, build, measure_run
-from core.config import PROJECT_ROOT, ROOT_CONFIG_FILE, PLATFORMIO_INI_FILE, _project_dir, _find_data_svelte
+from core.config import (PROJECT_ROOT, ROOT_CONFIG_FILE, PLATFORMIO_INI_FILE,
+                         _project_dir, _find_data_svelte, root_config_file, root_ini_file)
 from core.devices import _safe_path, _walk_tree
 
 logger = logging.getLogger(__name__)
@@ -130,8 +131,9 @@ def api_copy_project():
         # Сохраняем исходное имя устройства проекта PlatformIO,
         # чтобы не изменять его в копии.
         src_dev_name = None
-        if os.path.exists(ROOT_CONFIG_FILE):
-            with open(ROOT_CONFIG_FILE, 'r', encoding='utf-8') as f:
+        cfg_path = root_config_file()
+        if os.path.exists(cfg_path):
+            with open(cfg_path, 'r', encoding='utf-8') as f:
                 src_dev_name = json.load(f).get("iotmSettings", {}).get("name")
         # Копирование проекта PlatformIO:
         # создаём обычный проект из корневого myProfile.json как шаблона
@@ -145,8 +147,9 @@ def api_copy_project():
                     projects.save_project_config(dst_cat, dst_name, cfg)
             # Копируем и platformio.ini из корня в новый проект
             dst_dir = os.path.join(projects.PROJECTS_DIR, dst_cat, dst_name)
-            if os.path.exists(PLATFORMIO_INI_FILE):
-                shutil.copy(PLATFORMIO_INI_FILE, os.path.join(dst_dir, 'platformio.ini'))
+            ini_src = root_ini_file()
+            if os.path.exists(ini_src):
+                shutil.copy(ini_src, os.path.join(dst_dir, 'platformio.ini'))
     else:
         ok, msg = projects.copy_project(src_cat, src_name, dst_cat, dst_name)
     return jsonify({"success": ok, "error": msg if not ok else None})
@@ -194,9 +197,10 @@ def api_open_platformio():
     Данные берутся напрямую из корневого myProfile.json,
     список платформ — из platformio.ini.
     """
-    if not os.path.exists(ROOT_CONFIG_FILE):
+    cfg_path = root_config_file()
+    if not os.path.exists(cfg_path):
         return jsonify({"success": False, "error": "myProfile.json не найден"}), 404
-    with open(ROOT_CONFIG_FILE, 'r', encoding='utf-8') as f:
+    with open(cfg_path, 'r', encoding='utf-8') as f:
         config = json.load(f)
     data = request.get_json(silent=True) or {}
     restore = bool(data.get('restore'))
@@ -226,7 +230,7 @@ def api_last_project():
     if not hist:
         # Нет истории — отдаём проект PlatformIO по умолчанию, чтобы фронтенд
         # не дублировал эту логику (конфиг PlatformIO лежит в корневом myProfile.json)
-        if os.path.exists(ROOT_CONFIG_FILE):
+        if os.path.exists(root_config_file()):
             return jsonify({"success": True, "project": {
                 "category": projects.PLATFORMIO_PROJECT,
                 "name": projects.PLATFORMIO_PROJECT,
@@ -234,7 +238,7 @@ def api_last_project():
         return jsonify({"success": True, "project": None})
     # Защищённый проект PlatformIO не лежит в projects/ — проверяем корневой myProfile.json
     if projects.is_platformio(hist.get("name", "")):
-        if not os.path.exists(ROOT_CONFIG_FILE):
+        if not os.path.exists(root_config_file()):
             return jsonify({"success": True, "project": None})
         return jsonify({"success": True, "project": hist})
     # Проверяем, существует ли ещё
@@ -307,9 +311,10 @@ def api_import_root():
     """Импорт myProfile.json из корня проекта как шаблона для нового проекта"""
     if not globals_.current_project:
         return jsonify({"success": False, "error": "Проект не открыт"}), 400
-    if not os.path.exists(ROOT_CONFIG_FILE):
+    cfg_path = root_config_file()
+    if not os.path.exists(cfg_path):
         return jsonify({"success": False, "error": "myProfile.json не найден"}), 404
-    with open(ROOT_CONFIG_FILE, 'r', encoding='utf-8') as f:
+    with open(cfg_path, 'r', encoding='utf-8') as f:
         base = json.load(f)
     # Сохраняем имя устройства из текущего проекта
     dev_name = globals_.current_config.get("iotmSettings", {}).get("name", globals_.current_project["name"])

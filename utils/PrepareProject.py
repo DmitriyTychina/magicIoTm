@@ -368,7 +368,13 @@ if "${env:" + deviceName + "_fromitems.build_flags}" not in config["env:" + devi
 # Папка данных прошивки — data_svelte в корне проекта (<проект>/data_svelte).
 # Путь относительный (от корня репозитория — cwd, где запускается pio), чтобы в
 # platformio.ini не было абсолютных путей и кириллических полных адресов диска.
-config["platformio"]["data_dir"] = os.path.relpath(DATA_DIR).replace(os.sep, "/")
+# Если DATA_DIR и cwd на разных дисках (напр. профиль из %TEMP% на C:, проект на
+# E:) — os.path.relpath бросает ValueError; писал абсолютный путь.
+try:
+    _data_dir_value = os.path.relpath(DATA_DIR).replace(os.sep, "/")
+except ValueError:
+    _data_dir_value = os.path.abspath(DATA_DIR).replace(os.sep, "/")
+config["platformio"]["data_dir"] = _data_dir_value
 with open(ini_path, 'w', encoding='utf-8') as configFile:
     config.write(configFile)
     

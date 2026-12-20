@@ -12,23 +12,35 @@ import logging
 from datetime import datetime
 from threading import Lock
 
-from iotm_paths import MAGICIOTM_ROOT, IOTM_ROOT
+from iotm_paths import MAGICIOTM_ROOT, IOTM_ROOT, IOTM_SOURCE_ROOT
 
 logger = logging.getLogger(__name__)
 
 # PROJECT_ROOT — корень этого репозитория (панель magicIoTm): здесь projects/.
 PROJECT_ROOT = MAGICIOTM_ROOT
 PROJECTS_DIR = os.path.join(PROJECT_ROOT, 'projects')
+# myProfile.json проекта PlatformIO: рабочая копия (песочница). Пока она ещё
+# не синхронизирована — падаем обратно на исходный IoTManager (только чтение).
 ROOT_CONFIG_FILE = os.path.join(IOTM_ROOT, 'myProfile.json')
+ROOT_SOURCE_CONFIG_FILE = os.path.join(IOTM_SOURCE_ROOT, 'myProfile.json')
 HISTORY_FILE = os.path.join(PROJECTS_DIR, '.history.json')
 BACKUP_DIR = os.path.join(PROJECTS_DIR, '.backups')
 
 CONFIG_FILENAME = 'myProfile.json'
 PLATFORMIO_INI_FILENAME = 'platformio.ini'
 DATA_DIR_NAME = 'data_svelte'
-# Корень репозитория IoTManager — рабочий каталог процессов pio/PrepareProject.
+# Рабочий каталог процессов pio/PrepareProject — песочница.
 # От него считаются относительные пути в platformio.ini (в т.ч. data_dir).
 REPO_ROOT = IOTM_ROOT
+
+
+def root_config_file():
+    """Путь к myProfile.json проекта PlatformIO: песочница или, если её нет — источник."""
+    if os.path.isfile(ROOT_CONFIG_FILE):
+        return ROOT_CONFIG_FILE
+    if os.path.isfile(ROOT_SOURCE_CONFIG_FILE):
+        return ROOT_SOURCE_CONFIG_FILE
+    return ROOT_CONFIG_FILE
 
 # Защищённый проект PlatformIO (нельзя переименовать, перенести, удалить).
 # Его данные берутся напрямую из корневого myProfile.json, а список платформ — из platformio.ini.
@@ -349,13 +361,14 @@ def create_project(category, name, description=""):
 
     # Копируем базовый myProfile.json из корня проекта как шаблон
     config = None
-    if os.path.exists(ROOT_CONFIG_FILE):
+    template = root_config_file()
+    if os.path.exists(template):
         try:
-            with open(ROOT_CONFIG_FILE, 'r', encoding='utf-8') as f:
+            with open(template, 'r', encoding='utf-8') as f:
                 config = json.load(f)
-            logger.info(f"Создан конфиг из шаблона {ROOT_CONFIG_FILE}")
+            logger.info(f"Создан конфиг из шаблона {template}")
         except Exception as e:
-            logger.error(f"Ошибка чтения шаблона {ROOT_CONFIG_FILE}: {e}")
+            logger.error(f"Ошибка чтения шаблона {template}: {e}")
             config = None
 
     if config is None:
@@ -543,9 +556,14 @@ def save_project_config(category, name, config):
     Существующий отступ файла сохраняется, порядок полей не изменяется.
     """
     if is_platformio(name):
-        # Проект PlatformIO пишет напрямую в корневой myProfile.json
-        indent = _detect_indent(ROOT_CONFIG_FILE, 4)
-        with open(ROOT_CONFIG_FILE, 'w', encoding='utf-8') as f:
+        # Проект PlatformIO пишет в рабочую копию (песочницу), не в IoTManager.
+        # Если песочница ещё не создана — создаём каталог/файл здесь
+        # (при ближайшей синхронизации содержимое перекроется — так и задумано:
+        # данные пользователя для PlatformIO-проекта живут в текущей сессии).
+        path = ROOT_CONFIG_FILE
+        indent = _detect_indent(root_config_file(), 4)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as f:
             json.dump(config, f, ensure_ascii=False, indent=indent, sort_keys=False)
         return
     path = os.path.join(PROJECTS_DIR, category, name, CONFIG_FILENAME)
@@ -630,9 +648,10 @@ def get_all_field_values(field, exclude_project=None):
                 if val:
                     values.setdefault(val, []).append(f"{cat}/{proj}")
     # Проект PlatformIO (данные берутся из корневого myProfile.json)
-    if exclude_project != PLATFORMIO_PROJECT and os.path.exists(ROOT_CONFIG_FILE):
+    template = root_config_file()
+    if exclude_project != PLATFORMIO_PROJECT and os.path.exists(template):
         try:
-            with open(ROOT_CONFIG_FILE, 'r', encoding='utf-8') as f:
+            with open(template, 'r', encoding='utf-8') as f:
                 pio_config = json.load(f)
             val = pio_config.get("iotmSettings", {}).get(field, "")
             if val:

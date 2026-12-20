@@ -194,6 +194,16 @@ def _worker(cfg):
     try:
         _append_line("Сборка проекта: " + cfg.get("project_label", ""))
 
+        # ---- Синхронизация песочницы с офлайн-деревом IoTManager ----
+        # Сборка идёт в рабочей копии (.iotm_sandbox), а не в самом IoTManager:
+        # перед запуском подтягиваем свежие исходники/модули из источника.
+        try:
+            from utils import sandbox
+            sandbox.prepare_for_build(force=True)
+            _append_line("Песочница сборки: " + sandbox.sandbox_root())
+        except Exception as e:  # noqa: BLE001 — не должны ломать сборку из-за синхронизации
+            _append_line("[sandbox] Не удалось синхронизировать песочницу: {}".format(e))
+
         # ---- Шаг 1: PrepareProject ----
         _set_step(1, "running")
         _append_line("")
@@ -260,6 +270,15 @@ def _run_streaming(cmd, cwd):
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
+    # Пути для дочерних процессов (PrepareProject/pio): сборка идёт в песочнице,
+    # исходный IoTManager — только источник чтения.
+    try:
+        from iotm_paths import IOTM_ROOT, IOTM_SOURCE_ROOT, MAGICIOTM_ROOT
+        env["IOTM_ROOT"] = IOTM_ROOT
+        env["IOTM_SOURCE_ROOT"] = IOTM_SOURCE_ROOT
+        env["MAGICIOTM_ROOT"] = MAGICIOTM_ROOT
+    except Exception:  # noqa: BLE001
+        pass
     try:
         p = subprocess.Popen(
             cmd,

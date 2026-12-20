@@ -9,6 +9,7 @@ from core.measurer import start, is_running as measure_is_running, event_stream,
 from core.config import (PROJECT_ROOT, scan_modinfo, load_platforms, _project_dir,
                          BASE_DIR, MEASURE_SCRIPT, get_platformio_platforms)
 from iotm_paths import MAGICIOTM_ROOT
+from utils import sandbox
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,33 @@ def api_measure_start():
     platform = (data.get('platform') or '').strip() or globals_.current_platform
     # Область замера базы: 'current' — только выбранная платформа, 'all' — все
     plat_scope = data.get('platforms_scope') or 'current'
+
+    # Проверка песочницы: если IoTManager или версии модулей обновились —
+    # просим подтверждение (UI показывает диалог и повторяет запрос с sync=true).
+    if not data.get('sync'):
+        try:
+            upd = sandbox.check_updates()
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"sandbox/status перед замером: {e}")
+            upd = None
+        if upd and upd.get('need_sync'):
+            return jsonify({
+                "success": False,
+                "code": "sandbox_sync",
+                "error": "Песочница замера устарела — нужно обновить IoTManager и/или модули",
+                "sandbox_sync": upd,
+            }), 409
+    elif data.get('sync'):
+        try:
+            sandbox.sync_sandbox(force=False)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"measure/start: не зафиксированы версии песочницы: {e}")
+        if data.get('recheck_sizes'):
+            try:
+                from utils import mod_sizes
+                mod_sizes.save_sizes({})
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"measure/start: не сброшены размеры: {e}")
 
     env_list = [platform]
     if scope == 'baseline' and plat_scope == 'all':

@@ -5,3 +5,5 @@ __pycache__/
 .measure_abort
 measure_size/logs/
 measure_size/venv/
+# Рабочая копия IoTManager, в которой идут сборка и замер (см. utils/sandbox.py)
+.iotm_sandbox/

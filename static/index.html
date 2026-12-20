@@ -4003,7 +4003,11 @@ async function startBuild(){
   if(configData){
     await fetch('/api/config/save', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(configData)});
   }
-  const r = await fetch('/api/build/start', {method:'POST'});
+  // Песочница: если IoTManager/модули обновились — спрашиваем пользователя.
+  const sb = await ensureSandboxSync();
+  if(sb === null){ return; } // пользователь отменил
+  const r = await fetch('/api/build/start', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({sync:true, recheck_sizes: !!sb.recheck_sizes})});
   const d = await r.json();
   if(!d.success){ toast(d.error || 'Ошибка запуска сборки', 'error'); return; }
 
@@ -4691,9 +4695,13 @@ async function startMeasure(scope, modulePath, label, platScope){
   measurePlatScope = platScope || 'current';
   // Снапшот базовых размеров до замера — для расчёта дельты по завершении
   measureBaselineBefore = scope === 'baseline' ? await fetchBaselineMap() : null;
+  // Песочница: если IoTManager/модули обновились — спрашиваем пользователя.
+  const sb = await ensureSandboxSync();
+  if(sb === null){ return; } // пользователь отменил
   const r = await fetch('/api/measure/start', {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ scope: scope, module: modulePath || '', platforms_scope: measurePlatScope })
+    body: JSON.stringify({ scope: scope, module: modulePath || '', platforms_scope: measurePlatScope,
+      sync: true, recheck_sizes: !!sb.recheck_sizes })
   });
   const d = await r.json();
   if(!d.success){ toast(d.error || 'Ошибка запуска замера', 'error'); return; }
@@ -4828,6 +4836,67 @@ function showModal(html){
 }
 
 // Подтверждение удаления: единое модальное окно для всех действий
+
+// ==================== Песочница: подтверждение синхронизации ====================
+// Если API вернул 409 с code='sandbox_sync' (IoTManager или версии модулей
+// обновились), показываем пользователю список изменений и спрашиваем, что делать:
+//   * «Обновить и пересчитать размеры» — синхронизация + сброс размеров (база и модули);
+//   * «Обновить без пересчёта» — только синхронизация (размеры останутся как были);
+//   * «Отмена» — ничего не делаем.
+// Возвращает Promise: resolve({sync:false}) — отмена; resolve({sync:true, recheck_sizes:bool}).
+function showSandboxSyncDialog(info){
+  return new Promise(resolve => {
+    const changed = info.modules_changed || [];
+    const added = info.modules_added || [];
+    const removed = info.modules_removed || [];
+    const src = info.iotm_source || {};
+    const sb = info.iotm_sandbox || {};
+    const lines = [];
+    if(info.iotm_changed){
+      lines.push(`<li><b>IoTManager:</b> ${esc(sb.firmware || '—')} → ${esc(src.firmware || '—')}`
+        + (src.git ? ` <span style="color:var(--muted)">(${esc(src.git)})</span>` : '') + `</li>`);
+    }
+    if(changed.length){
+      lines.push(`<li><b>Модули изменились (${changed.length}):</b> `
+        + changed.slice(0, 20).map(m => `${esc(m.name)} ${esc(m.oldVersion||'?')}→${esc(m.newVersion||'?')}`).join(', ')
+        + (changed.length > 20 ? ', …' : '') + `</li>`);
+    }
+    if(added.length) lines.push(`<li><b>Новые модули (${added.length}):</b> ${added.slice(0,20).map(m=>esc(m.name)).join(', ')}${added.length>20?', …':''}</li>`);
+    if(removed.length) lines.push(`<li><b>Удалённые модули (${removed.length}):</b> ${removed.slice(0,20).map(m=>esc(m.name)).join(', ')}${removed.length>20?', …':''}</li>`);
+    const listHtml = lines.length ? `<ul style="margin:8px 0 12px;padding-left:18px;font-size:12px">${lines.join('')}</ul>` : '';
+    showModal(`<h3>🔄 Обновление песочницы</h3>
+      <p style="font-size:13px;color:var(--text);margin:8px 0">В IoTManager обновились компоненты для сборки. Синхронизировать их в рабочую копию?</p>
+      ${listHtml}
+      <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Исходный IoTManager не изменяется — синхронизируется только песочница. Размеры модулей, если у модулей изменилась версия, для новых версий нужно пересчитать.</p>
+      <div class="modal-actions" style="flex-wrap:wrap">
+        <button onclick="closeModal(); __sbSyncResolve({sync:false})">Отмена</button>
+        <button onclick="closeModal(); __sbSyncResolve({sync:true, recheck_sizes:false})" title="Синхронизировать без пересчёта размеров">Обновить без пересчёта</button>
+        <button class="btn-primary" onclick="closeModal(); __sbSyncResolve({sync:true, recheck_sizes:true})" title="Синхронизировать и пересчитать размеры (база и модули)">Обновить и пересчитать размеры</button>
+      </div>`);
+    window.__sbSyncResolve = resolve;
+  });
+}
+
+// Вызывается перед сборкой/замером: если песочница устарела — нужно ли
+// синхронизировать (пользователь решил в диалоге). Возвращает объект опций для
+// повторного запроса: {sync:true, ...} или {sync:false} — отменить действие.
+async function ensureSandboxSync(){
+  try{
+    const r = await fetch('/api/sandbox/status');
+    const d = await r.json();
+    if(d && d.success && d.need_sync){
+      const opt = await showSandboxSyncDialog(d);
+      if(!opt.sync) return null;
+      // Синхронизация (фиксирует снимок версий); при recheck_sizes размеры
+      // сбрасываются, чтобы замер прошёл заново.
+      await fetch('/api/sandbox/sync', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({recheck_sizes: !!opt.recheck_sizes})});
+      return opt;
+    }
+  }catch(e){ /* не блокируем сборку, если статус недоступен */ }
+  return {sync:true, recheck_sizes:false};
+}
+
 function showDeleteConfirm(title, message, onConfirm){
   showModal(`<h3 style="color:var(--danger)">⚠️ ${title}</h3>
     <p style="font-size:13px;color:var(--text);margin:8px 0 16px">${message}</p>

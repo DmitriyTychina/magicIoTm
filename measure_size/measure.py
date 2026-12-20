@@ -81,12 +81,38 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-# Корень репозитория IoTManager (соседняя папка с magiciotm; можно переопределить
-# переменной окружения IOTM_ROOT). Скрипт лежит в <magiciotm>/measure_size/,
-# поэтому корень панели — parent.parent, а IoTManager — рядом с панелью.
+# Рабочая копия IoTManager (песочница) — сюда пишутся API.cpp, platformio.ini,
+# .pio/build и подготовленные профили; исходный IoTManager не изменяется.
+# Путь передаёт панель (IOTM_ROOT в окружении), иначе — <magiciotm>/.iotm_sandbox.
 MAGICIOTM_ROOT = Path(__file__).resolve().parent.parent
-IOTM_ROOT = Path(os.environ.get("IOTM_ROOT") or (MAGICIOTM_ROOT.parent / "IoTManager")).resolve()
+IOTM_ROOT = Path(
+    os.environ.get("IOTM_ROOT")
+    or (MAGICIOTM_ROOT / ".iotm_sandbox")
+).resolve()
+IOTM_SOURCE_ROOT = Path(
+    os.environ.get("IOTM_SOURCE_ROOT") or (MAGICIOTM_ROOT.parent / "IoTManager")
+).resolve()
 PROJECT_ROOT = IOTM_ROOT
+
+
+def _ensure_work_tree():
+    """Готовит рабочую копию (песочницу) перед ручным запуском.
+
+    При запуске из панели песочницу уже синхронизировал measure_run; при прямом
+    запуске подтягиваем её через utils/sandbox.py, чтобы не писать в IoTManager.
+    """
+    try:
+        if str(MAGICIOTM_ROOT) not in sys.path:
+            sys.path.insert(0, str(MAGICIOTM_ROOT))
+        from utils import sandbox  # noqa: E402
+        if os.path.normcase(sandbox.sandbox_root()) != os.path.normcase(str(IOTM_ROOT)):
+            os.environ["IOTM_SANDBOX_ROOT"] = str(IOTM_ROOT)
+        sandbox.prepare_for_build()
+    except Exception as e:  # noqa: BLE001
+        print(f"[sandbox] рабочая копия не подготовлена: {e}")
+
+
+_ensure_work_tree()
 os.chdir(PROJECT_ROOT)
 
 # Путь к platforms.json — собственная копия в этом репозитории (magiciotm/measure_size).
@@ -112,6 +138,32 @@ def _check_abort():
     """Выбрасывает _AbortError, если пользователь запросил прерывание (создан abort-файл)."""
     if ABORT_FILE and os.path.exists(ABORT_FILE):
         raise _AbortError()
+
+
+def _make_temp_profile(prof):
+    """Создаёт временный профиль В ПЕСОЧНИЦЕ и возвращает относительный путь.
+
+    PrepareProject.py считает DATA_DIR от каталога профиля (profileDir) и
+    делает os.path.relpath(DATA_DIR) от cwd (PROJECT_ROOT). Системный %TEMP%
+    на другом диске (C:) даёт ValueError (path is on mount 'C:', start on 'E:').
+    Поэтому профиль кладём рядом с platformio.ini (на диске песочницы), а
+    возвращаем имя относительно PROJECT_ROOT: profileDir = '.' -> DATA_DIR = './data_svelte'.
+    """
+    fd, path = tempfile.mkstemp(prefix="_measure_profile_", suffix=".json", dir=str(PROJECT_ROOT))
+    os.close(fd)
+    save_json(path, prof)
+    return Path(path).name
+
+
+def _remove_temp_profile(name):
+    """Удаляет временный профиль (имя относительно PROJECT_ROOT или полный путь)."""
+    try:
+        p = Path(name)
+        if not p.is_absolute():
+            p = PROJECT_ROOT / p
+        p.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 # ----------------------------------------------------------------------------
 # ФУНКЦИИ ФОРМАТИРОВАНИЯ ВЫВОДА (ЛОГИРОВАНИЕ)
@@ -750,15 +802,23 @@ def module_allowed_for_env(mod, env):
 
 def get_size_entry(mod):
     """
-    Возвращает запись sizeInfo текущей версии модуля (для about.moduleVersion).
+    Возвращает запись размеров текущей версии модуля (для about.moduleVersion).
     Если записи нет — возвращает None.
+
+    Размеры берутся из отдельного файла measure_size/modinfo_sizes.json
+    (см. record_module_size), а не из modinfo.json: modinfo.json принадлежит
+    IoTManager и синхронизируется из родительского репозитория.
     """
     modinfo = mod.get("modinfo", {})
     about = modinfo.get("about", {})
     module_version = about.get("moduleVersion")
-    for e in modinfo.get("sizeInfo", []) or []:
-        if isinstance(e, dict) and e.get("moduleVersion") == module_version:
-            return e
+    name = Path(mod.get("path", "")).name
+    history = _load_mod_sizes().get(name)
+    if isinstance(history, dict):
+        history = [history]
+    for entry in history or []:
+        if isinstance(entry, dict) and entry.get("moduleVersion") == module_version:
+            return entry
     return None
 
 
@@ -811,63 +871,68 @@ def env_to_base_from_module(used_libs, env):
 # ----------------------------------------------------------------------------
 # ОБНОВЛЕНИЕ sizeInfo В modinfo.json
 # ----------------------------------------------------------------------------
+# ЗАПИСЬ РАЗМЕРОВ — В ФАЙЛ modinfo_sizes.json (не в modinfo.json!)
+# ----------------------------------------------------------------------------
+# modinfo.json принадлежит IoTManager и синхронизируется из родительского
+# репозитория. Поэтому размеры пишутся отдельно:
+#   measure_size/modinfo_sizes.json:
+#     { "<имя_модуля>": { "moduleVersion": "1.0",
+#                        "usedFLASH": { "esp32_4mb": 12345 },
+#                        "usedRAM":   { "esp32_4mb": 6789 } } }
 
-def update_size_info(info, module_version, base, used_flash, used_ram):
+MODINFO_SIZES_JSON = MAGICIOTM_ROOT / "measure_size" / "modinfo_sizes.json"
+
+
+def _load_mod_sizes():
+    if MODINFO_SIZES_JSON.is_file():
+        try:
+            data = load_json(MODINFO_SIZES_JSON)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def _save_mod_sizes(data):
+    MODINFO_SIZES_JSON.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MODINFO_SIZES_JSON.with_name(MODINFO_SIZES_JSON.name + ".tmp")
+    save_json(tmp, data)
+    os.replace(tmp, MODINFO_SIZES_JSON)
+
+
+def record_module_size(module_path, module_version, platform, used_flash, used_ram):
+    """Записывает размер модуля (Flash/RAM) для платформы в modinfo_sizes.json.
+
+    module_path — путь модуля от корня ("src/modules/.../Имя"): ключом
+    служит basename папки (имя модуля — так же, как в scan_modinfo).
+    Значение "-" — ошибка компиляции/не удалось измерить.
     """
-    Обновляет массив sizeInfo в modinfo.json для указанной версии модуля.
-
-    Структура sizeInfo:
-      "sizeInfo": [
-        {
-          "moduleVersion": "1.0",
-          "usedFLASH": { "esp8266_1mb": 12345, ... },
-          "usedRAM":   { "esp8266_1mb": 6789, ... }
-        },
-        ...
-      ]
-
-    Алгоритм:
-      1. Гарантируем существование массива sizeInfo.
-      2. Ищем запись с moduleVersion == module_version.
-      3. Если найдена — обновляем usedFLASH[base] и usedRAM[base].
-      4. Если не найдена — добавляем новую запись.
-
-    Параметры:
-      info:           словарь modinfo.json (изменяется in-place)
-      module_version: версия модуля из about.moduleVersion
-      base:           ключ платформы (env)
-      used_flash:     значение Flash (int или "-")
-      used_ram:       значение RAM (int или "-")
-    """
-    # Гарантируем существование массива sizeInfo
-    if "sizeInfo" not in info or not isinstance(info["sizeInfo"], list):
-        info["sizeInfo"] = []
-
-    # Ищем запись с matching moduleVersion
+    name = Path(module_path).name
+    data = _load_mod_sizes()
+    history = data.get(name)
+    if isinstance(history, dict):
+        history = [history]  # старый формат: одна запись-словарь
+    if not isinstance(history, list):
+        history = []
     entry = None
-    for e in info["sizeInfo"]:
+    for e in history:
         if isinstance(e, dict) and e.get("moduleVersion") == module_version:
             entry = e
             break
-
-    # Если не найдена — создаём новую
     if entry is None:
-        entry = {
-            "moduleVersion": module_version,
-            "usedFLASH": {},
-            "usedRAM": {},
-        }
-        info["sizeInfo"].append(entry)
-
-    # Гарантируем существование словарей usedFLASH / usedRAM
-    if "usedFLASH" not in entry or not isinstance(entry["usedFLASH"], dict):
+        # новая версия модуля — ДОБАВЛЯЕМ запись, старые версии сохраняем
+        entry = {"moduleVersion": module_version, "usedFLASH": {}, "usedRAM": {}}
+        history.append(entry)
+    if not isinstance(entry.get("usedFLASH"), dict):
         entry["usedFLASH"] = {}
-    if "usedRAM" not in entry or not isinstance(entry["usedRAM"], dict):
+    if not isinstance(entry.get("usedRAM"), dict):
         entry["usedRAM"] = {}
-
-    # Записываем значения для платформы
-    entry["usedFLASH"][base] = used_flash
-    entry["usedRAM"][base] = used_ram
+    entry["usedFLASH"][platform] = used_flash
+    entry["usedRAM"][platform] = used_ram
+    data[name] = history
+    _save_mod_sizes(data)
+    return entry
 
 
 # ----------------------------------------------------------------------------
@@ -903,6 +968,35 @@ def build_profile_with_modules(prof_template, active_paths, env):
 # ЗАПУСК PrepareProject.py
 # ----------------------------------------------------------------------------
 
+def _prepare_script():
+    """Путь к PrepareProject.py, который умеет писать в песочницу.
+
+    1. <magicIoTm>/utils/PrepareProject.py — тот же скрипт, что использует
+       сборка; знает про песочницу и пишет API.cpp/data_svelte в неё;
+    2. <песочница>/PrepareProject.py — если он есть в самом IoTManager;
+    3. <IoTManager>/PrepareProject.py — фолбэк.
+    """
+    candidates = [
+        MAGICIOTM_ROOT / "utils" / "PrepareProject.py",
+        PROJECT_ROOT / "PrepareProject.py",
+        IOTM_SOURCE_ROOT / "PrepareProject.py",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return c
+    return candidates[0]
+
+
+def _child_env():
+    """Окружение для дочерних процессов: они должны работать в песочнице."""
+    env = os.environ.copy()
+    env["IOTM_ROOT"] = str(IOTM_ROOT)
+    env["IOTM_SOURCE_ROOT"] = str(IOTM_SOURCE_ROOT)
+    env["MAGICIOTM_ROOT"] = str(MAGICIOTM_ROOT)
+    env["IOTM_SANDBOX_ROOT"] = str(IOTM_ROOT)
+    return env
+
+
 def run_prepare_project(profile_path, env):
     """
     Запускает PrepareProject.py для генерации конфигурации проекта
@@ -914,8 +1008,9 @@ def run_prepare_project(profile_path, env):
 
     Возвращает: True если подготовка прошла успешно, False иначе.
     """
-    cmd = [sys.executable, "PrepareProject.py", "-p", str(profile_path), "-b", env]
-    r = subprocess.run(cmd, cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=120)
+    cmd = [sys.executable, str(_prepare_script()), "-p", str(profile_path), "-b", env]
+    r = subprocess.run(cmd, cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=120,
+                       env=_child_env())
     if r.returncode != 0:
         print(r.stderr or r.stdout, file=sys.stderr)
     return r.returncode == 0
@@ -1721,10 +1816,9 @@ def main():
             log_section("Базовая сборка (без модулей)")
             for env in envs:
                 prof = build_profile_with_modules(prof_template, baseline_paths, env)
-                with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-                    save_json(f.name, prof)
-                    ok = run_prepare_project(f.name, env)
-                os.unlink(f.name)
+                tmp_profile = _make_temp_profile(prof)
+                ok = run_prepare_project(str(tmp_profile), env)
+                _remove_temp_profile(tmp_profile)
                 if not ok:
                     log_fail(f"PrepareProject не удался для baseline env={env}")
                     failures += 1
@@ -1801,21 +1895,17 @@ def main():
 
                 # Создаём профиль и запускаем подготовку
                 prof = build_profile_with_modules(prof_template, active_paths, env)
-                with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-                    save_json(f.name, prof)
-                    ok = run_prepare_project(f.name, env)
-                    tf = f.name
+                tmp_profile = _make_temp_profile(prof)
+                ok = run_prepare_project(str(tmp_profile), env)
+                tf = str(tmp_profile)
 
                 if not ok:
                     log_fail(f"[{idx}/{total_modules}] {mod['moduleName']} — PrepareProject не удался")
                     failures += 1
                     # Ставим прочерк в sizeInfo для данной платформы
                     base = env_to_base_from_module(mod["usedLibs"], env)
-                    info = load_json(mod["modinfo_path"])
-                    about = info.setdefault("about", {})
-                    module_version = about.get("moduleVersion", "unknown")
-                    update_size_info(info, module_version, base, "-", "-")
-                    save_json(mod["modinfo_path"], info)
+                    module_version = (mod.get("modinfo") or {}).get("about", {}).get("moduleVersion", "unknown")
+                    record_module_size(mod["path"], module_version, base, "-", "-")
                     os.unlink(tf)
                     continue
 
@@ -1827,11 +1917,8 @@ def main():
                     failures += 1
                     # Ставим прочерк в sizeInfo для данной платформы
                     base = env_to_base_from_module(mod["usedLibs"], env)
-                    info = load_json(mod["modinfo_path"])
-                    about = info.setdefault("about", {})
-                    module_version = about.get("moduleVersion", "unknown")
-                    update_size_info(info, module_version, base, "-", "-")
-                    save_json(mod["modinfo_path"], info)
+                    module_version = (mod.get("modinfo") or {}).get("about", {}).get("moduleVersion", "unknown")
+                    record_module_size(mod["path"], module_version, base, "-", "-")
                     continue
 
                 # Вычисляем дельту (вклад модуля)
@@ -1855,16 +1942,11 @@ def main():
                 #       "usedRAM":   { "platform": bytes } }
                 #   ]
                 # -------------------------------------------------------------------------
-                info = load_json(mod["modinfo_path"])
-                about = info.setdefault("about", {})
-                module_version = about.get("moduleVersion", "unknown")
+                module_version = (mod.get("modinfo") or {}).get("about", {}).get("moduleVersion", "unknown")
+                record_module_size(mod["path"], module_version, base, used_flash, used_ram)
 
-                update_size_info(info, module_version, base, used_flash, used_ram)
-
-                save_json(mod["modinfo_path"], info)
-
-                if mod["modinfo_path"] not in updated_paths:
-                    updated_paths.add(mod["modinfo_path"])
+                if mod["path"] not in updated_paths:
+                    updated_paths.add(mod["path"])
                     updated += 1
 
                 log_ok(
@@ -1873,7 +1955,7 @@ def main():
                 )
 
         log_section("Итог")
-        log_ok(f"Файлов modinfo.json обновлено: {updated}")
+        log_ok(f"Модулей с обновлённым размером: {updated}")
         log_ok("platformio.ini восстановлен.")
 
     except _AbortError:
