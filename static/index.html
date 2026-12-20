@@ -3188,9 +3188,15 @@ async function restoreMeasureProc(saved){
   const sub = document.getElementById('measureSub');
   if(sub) sub.textContent = saved.label || 'Замер размера…';
   // Восстанавливаем прогресс из сохранённого состояния, если есть
-  if(saved.totalModules){ measureTotalModules = saved.totalModules; }
-  if(saved.doneModules){ measureDoneModules = saved.doneModules; }
-  if(saved.currentModule){ measureCurrentModuleName = saved.currentModule; }
+  if(saved.totalModules !== undefined && saved.totalModules !== null){
+    measureTotalModules = saved.totalModules;
+  }
+  if(saved.doneModules !== undefined && saved.doneModules !== null){
+    measureDoneModules = saved.doneModules;
+  }
+  if(saved.currentModule !== undefined && saved.currentModule !== null){
+    measureCurrentModuleName = saved.currentModule;
+  }
   updateMeasureProgressUI();
   const mwrap = document.getElementById('measureProgressWrap');
   if(mwrap){ mwrap.style.display = ''; }
@@ -4894,7 +4900,7 @@ function appendMeasureLog(text){
 //   «Всего сборок: baseline × N + M модулей» — общее число модулей
 //   [{idx}/{total}] {имя} (...) — текущий модуль и прогресс
 function parseMeasureProgress(text){
-  // Общее число модулей (из строки этапа 2)
+  // Общее число модулей (из строки этапа 2: «Всего сборок: baseline × N + M модули»)
   const mTotal = text.match(/Всего сборок:\s*baseline\s*×\s*\d+\s*\+\s*(\d+)\s*модули/);
   if(mTotal){
     measureTotalModules = parseInt(mTotal[1], 10) || 0;
@@ -4902,13 +4908,21 @@ function parseMeasureProgress(text){
     measureModuleTimes = [];
     measureModuleStartTime = Date.now();
     updateMeasureProgressUI();
+    saveMeasureProgress();
+    console.log('[measure] total modules:', measureTotalModules);
     return;
   }
   // Текущий модуль: [{idx}/{total}] {имя} (...)
   const mCur = text.match(/\[(\d+)\/(\d+)\]\s*([^—(]+?)\s*\(/);
-  if(mCur && measureTotalModules > 0){
+  if(mCur){
     const idx = parseInt(mCur[1], 10);
+    const totalFromLog = parseInt(mCur[2], 10);
     const name = mCur[3].replace(/[\[\]]/g,'').trim();
+    // Если общее число ещё неизвестно — берём из самой строки прогресса
+    if(measureTotalModules === 0 && totalFromLog > 0){
+      measureTotalModules = totalFromLog;
+      measureModuleStartTime = Date.now();
+    }
     if(name && name !== measureCurrentModuleName){
       // Завершили предыдущий модуль — засекаем время
       if(measureModuleStartTime && measureCurrentModuleName){
@@ -4919,7 +4933,15 @@ function parseMeasureProgress(text){
       measureDoneModules = idx - 1;
     }
     updateMeasureProgressUI();
+    saveMeasureProgress();
+    console.log('[measure] module:', idx, '/', measureTotalModules, name);
   }
+}
+
+function saveMeasureProgress(){
+  saveModalProc({type:'measure', scope, label: document.getElementById('measureSub')?.textContent || '',
+    platform: measurePlatform, totalModules: measureTotalModules, doneModules: measureDoneModules,
+    currentModule: measureCurrentModuleName});
 }
 
 function updateMeasureProgressUI(){
