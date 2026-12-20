@@ -558,10 +558,14 @@ let modalProc = null; // {type, ...} — описание активного п�
 function saveModalProc(state){
   modalProc = state;
   try{ localStorage.setItem(LS_MODAL_PROC, JSON.stringify(state)); }catch(_){}
+  // Запасной канал: localStorage на файловых/приватных origin может оказаться
+  // недоступен или не успеть синхронизироваться при немедленной перезагрузке.
+  try{ sessionStorage.setItem(LS_MODAL_PROC, JSON.stringify(state)); }catch(_){}
 }
 function clearModalProc(){
   modalProc = null;
   try{ localStorage.removeItem(LS_MODAL_PROC); }catch(_){}
+  try{ sessionStorage.removeItem(LS_MODAL_PROC); }catch(_){}
 }
 
 // ==================== Devices (multicast) ====================
@@ -3098,7 +3102,7 @@ function reloadDeviceTrees(){
 // ==================== Модалка процесса: восстановление после перезагрузки ====================
 async function restoreModalProc(){
   let saved = null;
-  try{ saved = JSON.parse(localStorage.getItem(LS_MODAL_PROC) || 'null'); }catch(_){ return; }
+  try{ saved = JSON.parse(localStorage.getItem(LS_MODAL_PROC) || sessionStorage.getItem(LS_MODAL_PROC) || 'null'); }catch(_){ return; }
   if(!saved) return;
   try{
     switch(saved.type){
@@ -3180,7 +3184,7 @@ async function restoreBuildProc(saved){
 
 async function restoreMeasureProc(saved){
   if(!currentProject){ clearModalProc(); return; }
-  console.log('[measure] restoreMeasureProc: saved =', saved);
+  modalProc = saved;
   openMeasureModal();
   measureScope = saved.scope || 'profile';
   measureModulePath = saved.modulePath || '';
@@ -3190,20 +3194,24 @@ async function restoreMeasureProc(saved){
   if(sub) sub.textContent = saved.label || 'Замер размера…';
   // Восстанавливаем прогресс из сохранённого состояния, если есть
   if(saved && saved.type === 'measure'){
-    if(saved.totalModules !== undefined && saved.totalModules !== null){
-      measureTotalModules = saved.totalModules;
-      console.log('[measure] restore: set totalModules from saved:', measureTotalModules);
+    if(saved.totalSteps !== undefined && saved.totalSteps !== null){
+      measureTotalSteps = saved.totalSteps;
     }
-    if(saved.doneModules !== undefined && saved.doneModules !== null){
-      measureDoneModules = saved.doneModules;
-      console.log('[measure] restore: set doneModules from saved:', measureDoneModules);
+    if(saved.doneSteps !== undefined && saved.doneSteps !== null){
+      measureDoneSteps = saved.doneSteps;
+    }
+    if(saved.baselineSteps !== undefined && saved.baselineSteps !== null){
+      measureBaselineSteps = saved.baselineSteps;
+    }
+    if(saved.baselineDone !== undefined && saved.baselineDone !== null){
+      measureBaselineDone = saved.baselineDone;
+    }
+    if(saved.startedAt){
+      measureRunStartTime = saved.startedAt;
     }
     if(saved.currentModule !== undefined && saved.currentModule !== null){
       measureCurrentModuleName = saved.currentModule;
-      console.log('[measure] restore: set currentModule from saved:', measureCurrentModuleName);
     }
-  } else {
-    console.log('[measure] restore: saved.type !== "measure" or saved is null/undefined, skipping restore');
   }
   updateMeasureProgressUI();
   const mwrap = document.getElementById('measureProgressWrap');
@@ -3225,7 +3233,13 @@ async function restoreMeasureProc(saved){
     measureFinish();
   });
   measureStream.addEventListener('error', e => {
-    const d = JSON.parse(e.data);
+    // Событие 'error' у EventSource приходит и при обрыве соединения
+    // (например, перезагрузка страницы) — у него нет e.data. Замер на сервере
+    // при этом продолжается, поэтому не завершаем его и не очищаем сохранённое
+    // состояние модалки — после перезагрузки она восстановится.
+    let d = null;
+    try{ d = e.data ? JSON.parse(e.data) : null; }catch(_){}
+    if(!d) return;
     document.getElementById('measureError').style.display = 'block';
     document.getElementById('measureError').textContent = '❌ Ошибка замера: ' + (d.error||'неизвестная ошибка');
     measureFinish();
@@ -3234,10 +3248,12 @@ async function restoreMeasureProc(saved){
     if(measureStream){ measureStream.close(); measureStream = null; }
   });
   measureStream.onerror = () => {
+    // Обрыв SSE (в т.ч. при перезагрузке страницы) не завершает замер:
+    // EventSource переподключится сам, а сохранённое состояние модалки
+    // остаётся, чтобы страница снова могла восстановить её после перезагрузки.
     if(!measureDone){
       document.getElementById('measureError').style.display = 'block';
-      document.getElementById('measureError').textContent = '⚠️ Соединение с замером потеряно.';
-      measureFinish();
+      document.getElementById('measureError').textContent = '⚠️ Соединение с замером потеряно. Идёт переподключение…';
     }
   };
 }
@@ -3460,10 +3476,11 @@ function renderBaselineSize(){
   const el = document.getElementById('baselineSize');
   if(!el) return;
   // Текущая версия прошивки (FIRMWARE_VERSION из Const.h) — слева от «Платформа:»
+  const ver = (renderBaselineSize._fwVersion || '').trim();
+  const hasVer = !!(ver && ver !== 'unknown');
   const fwEl = document.getElementById('fwVersion');
   if(fwEl){
-    const ver = (renderBaselineSize._fwVersion || '').trim();
-    if(ver && ver !== 'unknown'){
+    if(hasVer){
       fwEl.style.display = 'inline';
       fwEl.textContent = '[ver: ' + ver + ']';
     } else {
@@ -3477,8 +3494,16 @@ function renderBaselineSize(){
     el.style.display = 'inline';
     // Версия прошивки последнего замера платформы — в скобках после размера
     const bVer = (opt ? (opt.dataset.baselineVersion || '') : '').trim();
+    const hasBVer = !!(bVer && bVer !== 'unknown');
     el.textContent = 'Базовый размер ' + formatBytes(b) +
-      (bVer && bVer !== 'unknown' ? ' ([ver: ' + bVer + '])' : '');
+      (hasBVer ? ' ([ver: ' + bVer + '])' : '');
+    // Текущая версия прошивки не совпадает с версией базового замера —
+    // выделяем размер красным, чтобы было видно, что база устарела.
+    const mismatch = hasVer && hasBVer && ver !== bVer;
+    el.style.color = mismatch ? 'var(--danger)' : '';
+    el.title = mismatch
+      ? `Базовый размер замерен на версии ${bVer}, текущая прошивка ${ver} — данные могли устареть`
+      : '';
   } else {
     el.style.display = 'none';
   }
@@ -4786,28 +4811,40 @@ function checkPlatformio(){
 let measureStream = null;
 let measureDone = false;
 let measureScope = '';
-let measurePlatScope = 'current';   // область замера базы: 'current' | 'all'
+let measurePlatScope = 'current';   // область замера базы: 'current' | 'all' | 'all_old'
 let measurePlatform = '';           // платформа, выбранная на момент запуска замера
 let measureModulePath = '';         // путь модуля, выбранного на момент запуска замера
 let measureBaselineBefore = null;   // снапшот базовых размеров до замера базы
-// Прогресс замера модулей
-let measureTotalModules = 0;        // всего модулей для измерения
-let measureDoneModules = 0;         // уже обработано модулей
-let measureModuleTimes = [];        // время обработки каждого модуля (мс) для ETA
-let measureModuleStartTime = null;  // время начала текущего модуля
+let baselineOldCount = 0;           // платформ без замера текущей версии (для подписи в модалке)
+// Прогресс замера (базовые сборки + модули)
+let measureTotalSteps = 0;          // всего сборок (baseline + модули)
+let measureDoneSteps = 0;           // уже завершено сборок
+let measureBaselineSteps = 0;       // сколько из них — базовые сборки
+let measureBaselineDone = 0;        // завершено базовых сборок
+let measureRunStartTime = null;     // время старта замера (для ETA)
 let measureCurrentModuleName = '';  // имя модуля, обрабатываемого сейчас
 
 // ==================== Замер базы: выбор области ====================
-function showBaselineScopeModal(){
+async function showBaselineScopeModal(){
   if(!currentProject){ toast('Сначала откройте проект', 'error'); return; }
   const sel = document.getElementById('platformSelect');
   const cur = sel && sel.value ? sel.value : '';
   const total = sel ? sel.options.length : 0;
+  // Платформы без замера текущей версии: сравниваем версию последней записи
+  // каждой платформы (baseline_version) с текущей версией прошивки (firmware_version).
+  let oldCount = total, fw = '';
+  try{
+    const d = await (await fetch('/api/platforms')).json();
+    fw = (d.firmware_version || '').trim();
+    oldCount = (d.platforms || []).filter(p => (p.baseline_version || '').trim() !== fw).length;
+  }catch(_){}
+  baselineOldCount = oldCount;
   showModal(`<h3>⚖️ Замер базы</h3>
     <p style="color:var(--muted);font-size:12px;margin-bottom:12px">Замер размера прошивки без модулей. Результат дописывается в историю замеров platforms.json.</p>
     <div class="measure-scope-list">
       <button class="btn-sm" onclick="closeModal(); startMeasure('baseline','',null,'current')">Текущая платформа<span class="ms-desc">${esc(cur || '—')} · одна базовая сборка</span></button>
       <button class="btn-sm" onclick="closeModal(); startMeasure('baseline','',null,'all')">Все платформы<span class="ms-desc">${total} платформ · базовая сборка для каждой</span></button>
+      <button class="btn-sm" onclick="closeModal(); startMeasure('baseline','',null,'all_old')">Платформы старых версий<span class="ms-desc">${oldCount} платформ без замера${fw ? ' версии ' + esc(fw) : ''} · базовая сборка для каждой</span></button>
     </div>
     <div class="modal-actions"><button onclick="closeModal()">Отмена</button></div>`);
 }
@@ -4838,7 +4875,7 @@ function fmtBytesDelta(d){
 // Дельта базового размера по завершении замера базы
 function baselineDeltaText(before, after){
   if(!before || !after) return '';
-  if(measurePlatScope === 'all'){
+  if(measurePlatScope === 'all' || measurePlatScope === 'all_old'){
     const parts = [];
     Object.keys(after).forEach(p=>{
       if(p in before && after[p] !== before[p]){
@@ -4883,10 +4920,11 @@ function openMeasureModal(){
   if(et){ et.textContent = '—'; }
   const cm = document.getElementById('measureCurrentModule');
   if(cm){ cm.textContent = '—'; }
-  measureTotalModules = 0;
-  measureDoneModules = 0;
-  measureModuleTimes = [];
-  measureModuleStartTime = null;
+  measureTotalSteps = 0;
+  measureDoneSteps = 0;
+  measureBaselineSteps = 0;
+  measureBaselineDone = 0;
+  measureRunStartTime = null;
   measureCurrentModuleName = '';
   document.getElementById('measureOverlay').classList.add('active');
 }
@@ -4905,79 +4943,102 @@ function appendMeasureLog(text){
 }
 
 // Парсит строки лога measure.py и обновляет прогресс-блок замера:
-//   «Всего сборок: baseline × N + M модулей» — общее число модулей
-//   [{idx}/{total}] {имя} (...) — текущий модуль и прогресс
+//   «Всего сборок: baseline × N + M модулей» — общее число сборок
+//   «● [{idx}/{total}] Платформа: {env}» — обрабатывается базовая сборка платформы
+//   «✓ {env}: baseline Flash=...» — завершена базовая сборка платформы
+//   «✓/✗ [{idx}/{total}] {имя} (...)» — прогресс по модулям
 function parseMeasureProgress(text){
-  // Общее число модулей (из строки этапа 2: «Всего сборок: baseline × N + M модули»)
-  const mTotal = text.match(/Всего сборок:\s*baseline\s*×\s*\d+\s*\+\s*(\d+)\s*модули/);
+  // Общее число сборок (базовые + модули)
+  const mTotal = text.match(/Всего сборок:\s*baseline\s*×\s*(\d+)\s*\+\s*(\d+)\s*модул/);
   if(mTotal){
-    measureTotalModules = parseInt(mTotal[1], 10) || 0;
-    measureDoneModules = 0;
-    measureModuleTimes = [];
-    measureModuleStartTime = Date.now();
+    measureBaselineSteps = parseInt(mTotal[1], 10) || 0;
+    const mods = parseInt(mTotal[2], 10) || 0;
+    measureTotalSteps = measureBaselineSteps + mods;
+    measureDoneSteps = 0;
+    measureBaselineDone = 0;
+    measureRunStartTime = Date.now();
     updateMeasureProgressUI();
     saveMeasureProgress();
-    console.log('[measure] total modules:', measureTotalModules);
+    console.log('[measure] total steps:', measureTotalSteps, '(baseline', measureBaselineSteps, '+ modules', mods, ')');
     return;
   }
-  // Текущий модуль: [{idx}/{total}] {имя} (...)
-  const mCur = text.match(/\[(\d+)\/(\d+)\]\s*([^—(]+?)\s*\(/);
+  // Завершённая базовая сборка платформы
+  if(/^\s*✓\s+\S+:\s+baseline Flash=/.test(text)){
+    measureBaselineDone += 1;
+    measureDoneSteps = Math.min(measureBaselineSteps, measureBaselineDone);
+    measureCurrentModuleName = '';
+    updateMeasureProgressUI();
+    saveMeasureProgress();
+    return;
+  }
+  // Платформа, обрабатываемая в данный момент (базовая сборка без модулей):
+  // «● [{idx}/{total}] Платформа: {env}»
+  const mPlat = text.match(/\[(\d+)\/(\d+)\]\s*Платформа:\s*(\S+)/);
+  if(mPlat){
+    const idx = parseInt(mPlat[1], 10);
+    measureCurrentModuleName = 'Платформа: ' + mPlat[3].trim();
+    measureDoneSteps = Math.max(0, idx - 1);
+    updateMeasureProgressUI();
+    saveMeasureProgress();
+    return;
+  }
+  // Строка модуля: «✓ [idx/total] имя (платформа): ...» или «✗ [idx/total] имя — ...»
+  const mCur = text.match(/^\s*[✓✗]\s*\[(\d+)\/(\d+)\]\s*([^—(]+?)\s*(?:\(|—)/);
   if(mCur){
     const idx = parseInt(mCur[1], 10);
     const totalFromLog = parseInt(mCur[2], 10);
-    const name = mCur[3].replace(/[\[\]]/g,'').trim();
-    // Если общее число ещё неизвестно — берём из самой строки прогресса
-    if(measureTotalModules === 0 && totalFromLog > 0){
-      measureTotalModules = totalFromLog;
-      measureModuleStartTime = Date.now();
+    const name = mCur[3].trim();
+    if(totalFromLog > 0){
+      measureTotalSteps = measureBaselineSteps + totalFromLog;
     }
-    if(name && name !== measureCurrentModuleName){
-      // Завершили предыдущий модуль — засекаем время
-      if(measureModuleStartTime && measureCurrentModuleName){
-        measureModuleTimes.push(Date.now() - measureModuleStartTime);
-      }
-      measureCurrentModuleName = name;
-      measureModuleStartTime = Date.now();
-      measureDoneModules = idx - 1;
-    }
+    measureCurrentModuleName = name;
+    // Номер из лога — источник истины: завершено (idx-1) модулей после базовых сборок.
+    measureDoneSteps = measureBaselineSteps + Math.max(0, idx - 1);
     updateMeasureProgressUI();
     saveMeasureProgress();
-    console.log('[measure] module:', idx, '/', measureTotalModules, name);
+    console.log('[measure] module:', idx, '/', totalFromLog, name);
   }
 }
 
 function saveMeasureProgress(){
   // Не сохраняем пустой прогресс (ничего не измерялось)
-  if(measureTotalModules === 0 && measureDoneModules === 0 && measureCurrentModuleName === ''){
-    console.log('[measure] saveMeasureProgress: empty state, skip save');
+  if(measureTotalSteps === 0 && measureDoneSteps === 0 && measureCurrentModuleName === ''){
     return;
   }
-  saveModalProc({type:'measure', scope, label: document.getElementById('measureSub')?.textContent || '',
-    platform: measurePlatform, totalModules: measureTotalModules, doneModules: measureDoneModules,
-    currentModule: measureCurrentModuleName});
-  console.log('[measure] saved to localStorage:', {totalModules: measureTotalModules, doneModules: measureDoneModules, currentModule: measureCurrentModuleName});
+  saveModalProc({type:'measure', scope: measureScope, modulePath: measureModulePath,
+    platScope: measurePlatScope, label: document.getElementById('measureSub')?.textContent || '',
+    platform: measurePlatform, totalSteps: measureTotalSteps, doneSteps: measureDoneSteps,
+    baselineSteps: measureBaselineSteps, baselineDone: measureBaselineDone,
+    startedAt: measureRunStartTime, currentModule: measureCurrentModuleName});
 }
 
 function updateMeasureProgressUI(){
   const wrap = document.getElementById('measureProgressWrap');
   if(!wrap) return;
+  wrap.style.display = '';
   const fill = document.getElementById('measureProgressFill');
   const pt = document.getElementById('measureProgressText');
   const et = document.getElementById('measureEtaText');
   const cm = document.getElementById('measureCurrentModule');
-  const done = measureDoneModules;
-  const total = measureTotalModules;
+  const done = measureDoneSteps;
+  const total = measureTotalSteps;
   const pct = total > 0 ? Math.round(done / total * 100) : 0;
   if(fill){ fill.style.width = Math.min(pct,100) + '%'; }
-  if(pt){ pt.textContent = total > 0 ? done + ' из ' + total + ' модулей' : '—'; }
+  if(pt){ pt.textContent = total > 0 ? done + ' из ' + total + ' сборок' : '—'; }
   if(cm){ cm.textContent = measureCurrentModuleName || '—'; }
-  // ETA
+  // ETA: среднее время одной сборки по прошедшему времени замера
   if(et){
-    if(total > 0 && done > 0 && measureModuleTimes.length > 0){
-      const avg = measureModuleTimes.reduce((a,b)=>a+b,0) / measureModuleTimes.length;
-      const remaining = total - done;
-      const ms = avg * remaining;
-      et.textContent = '≈ ' + formatEta(ms) + ' осталось';
+    if(total > 0 && measureRunStartTime){
+      const elapsed = Date.now() - measureRunStartTime;
+      if(done > 0){
+        const avg = elapsed / done;
+        const remaining = Math.max(0, total - done);
+        et.textContent = remaining > 0
+          ? '≈ ' + formatEta(avg * remaining) + ' осталось'
+          : 'завершение…';
+      } else {
+        et.textContent = 'оценка…';
+      }
     } else {
       et.textContent = '—';
     }
@@ -5018,46 +5079,56 @@ async function startMeasure(scope, modulePath, label, platScope){
   measureScope = scope;
   measureModulePath = modulePath || '';
   measurePlatScope = platScope || 'current';
+  const platSel = document.getElementById('platformSelect');
+  measurePlatform = platSel ? platSel.value : '';
+  const projLabel = label || ('Проект: ' + (currentProject.name === 'PlatformIO' ? 'PlatformIO' : `${currentProject.category} / ${currentProject.name}`));
+  if(scope === 'module') setMeasureTitle('⚖️ Замер размера модуля');
+  else if(scope === 'baseline') setMeasureTitle('⚖️ Замер размера прошивки без модулей');
+  else setMeasureTitle('⚖️ Замер размера модулей');
+  openMeasureModal();
+  document.getElementById('measureSub').textContent = scope === 'module'
+    ? 'Модуль: ' + modulePath.split('/').pop() + ' для ' + measurePlatform
+    : projLabel + ' · Платформа: ' + measurePlatform;
+  const mwrap = document.getElementById('measureProgressWrap');
+  if(mwrap) mwrap.style.display = '';
+  setMeasureButton('Отмена', 'Прервать замер', false, abortMeasure);
+  // Сохраняем до медленной подготовки песочницы и POST /measure/start:
+  // перезагрузка на этой стадии тоже должна восстановить модалку.
+  saveModalProc({type:'measure', scope, modulePath, platScope: measurePlatScope,
+    label: document.getElementById('measureSub').textContent, platform: measurePlatform,
+    totalSteps: 0, doneSteps: 0, baselineSteps: 0, baselineDone: 0,
+    startedAt: Date.now(), currentModule: ''});
   // Снапшот базовых размеров до замера — для расчёта дельты по завершении
   measureBaselineBefore = scope === 'baseline' ? await fetchBaselineMap() : null;
   // Песочница: если IoTManager/модули обновились — спрашиваем пользователя.
   const sb = await ensureSandboxSync();
-  if(sb === null){ return; } // пользователь отменил
+  if(sb === null){ closeMeasureModal(); return; } // пользователь отменил
   const r = await fetch('/api/measure/start', {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ scope: scope, module: modulePath || '', platforms_scope: measurePlatScope,
       sync: true, recheck_sizes: !!sb.recheck_sizes })
   });
   const d = await r.json();
-  if(!d.success){ toast(d.error || 'Ошибка запуска замера', 'error'); return; }
-
-  const platSel = document.getElementById('platformSelect');
-  const platform = platSel ? platSel.value : '';
-  measurePlatform = platform;
-  const projLabel = label || ('Проект: ' + (currentProject.name === 'PlatformIO' ? 'PlatformIO' : `${currentProject.category} / ${currentProject.name}`));
-
-  if(scope === 'module'){
-    setMeasureTitle('⚖️ Замер размера модуля');
-    document.getElementById('measureSub').textContent =
-      'Модуль: ' + modulePath.split('/').pop() + ' для ' + platform;
-  } else if(scope === 'baseline'){
-    setMeasureTitle('⚖️ Замер размера прошивки без модулей');
-    document.getElementById('measureSub').textContent = measurePlatScope === 'all'
-      ? 'Все платформы (' + (measureBaselineBefore ? Object.keys(measureBaselineBefore).length : '?') + ')'
-      : 'Платформа: ' + platform;
-  } else {
-    setMeasureTitle('⚖️ Замер размера модулей');
-    document.getElementById('measureSub').textContent = projLabel + ' · Платформа: ' + platform;
+  if(!d.success){
+    toast(d.error || 'Ошибка запуска замера', 'error');
+    closeMeasureModal();
+    return;
   }
-
-  openMeasureModal();
-  saveModalProc({type:'measure', scope, label: projLabel, platform: measurePlatform,
-    totalModules: measureTotalModules, doneModules: measureDoneModules,
-    currentModule: measureCurrentModuleName});
-  // Показываем блок прогресса замера
-  const mwrap = document.getElementById('measureProgressWrap');
-  if(mwrap){ mwrap.style.display = ''; }
-  // Во время запуска кнопка становится «Отмена» (прерывает скрипт, модал не закрывается).
+  if(scope === 'baseline'){
+    if(measurePlatScope === 'all'){
+      document.getElementById('measureSub').textContent =
+        'Все платформы (' + (measureBaselineBefore ? Object.keys(measureBaselineBefore).length : '?') + ')';
+    } else if(measurePlatScope === 'all_old'){
+      document.getElementById('measureSub').textContent =
+        'Платформы старых версий' + (baselineOldCount ? ' (' + baselineOldCount + ')' : '');
+    } else {
+      document.getElementById('measureSub').textContent = 'Платформа: ' + measurePlatform;
+    }
+    saveModalProc({type:'measure', scope, modulePath, platScope: measurePlatScope,
+      label: document.getElementById('measureSub').textContent, platform: measurePlatform,
+      totalSteps: 0, doneSteps: 0, baselineSteps: 0, baselineDone: 0,
+      startedAt: Date.now(), currentModule: ''});
+  }
   setMeasureButton('Отмена', 'Прервать замер', true, abortMeasure);
 
   measureStream = new EventSource('/api/measure/stream');
@@ -5105,8 +5176,13 @@ async function startMeasure(scope, modulePath, label, platScope){
     }
   });
   measureStream.addEventListener('error', e => {
+    // Обрыв соединения (например, перезагрузка страницы) приходит без e.data —
+    // замер на сервере продолжается, состояние модалки не очищаем.
+    let d = null;
+    try{ d = e.data ? JSON.parse(e.data) : null; }catch(_){}
+    if(!d) return;
     let aborted = false, txt = 'Ошибка замера';
-    try{ const d = JSON.parse(e.data); if(d.aborted) aborted = true; if(d.error) txt = d.error; }catch(_){}
+    if(d.aborted) aborted = true; if(d.error) txt = d.error;
     if(aborted){
       const msg = document.getElementById('measureSuccessMsg');
       msg.style.display = 'block';

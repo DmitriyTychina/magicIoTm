@@ -19,10 +19,10 @@
             "total_fs": 262144
         },
         {
-            "FIRMWARE_VERSION": "463.2226",
-            "datetime": "21.09.2026 10:31:08",
-            "baseline_flash": 470459,
-            "baseline_ram": 37720,
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:14:43",
+            "baseline_flash": 448479,
+            "baseline_ram": 37848,
             "total_flash": 761840,
             "total_ram": 81920,
             "total_fs": 262144
@@ -46,10 +46,10 @@
             "total_fs": 65536
         },
         {
-            "FIRMWARE_VERSION": "463.2226",
-            "datetime": "21.09.2026 10:34:04",
-            "baseline_flash": 470463,
-            "baseline_ram": 37724,
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:14:10",
+            "baseline_flash": 448483,
+            "baseline_ram": 37860,
             "total_flash": 958448,
             "total_ram": 81920,
             "total_fs": 65536
@@ -75,15 +75,6 @@
         {
             "FIRMWARE_VERSION": "500.2255",
             "datetime": "13.12.2026 23:51:47",
-            "baseline_flash": 448507,
-            "baseline_ram": 37860,
-            "total_flash": 1044464,
-            "total_ram": 81920,
-            "total_fs": 1024000
-        },
-        {
-            "FIRMWARE_VERSION": "500.2255",
-            "datetime": "14.12.2026 16:37:01",
             "baseline_flash": 448507,
             "baseline_ram": 37860,
             "total_flash": 1044464,
@@ -125,6 +116,15 @@
             "total_flash": 1310720,
             "total_ram": 327680,
             "total_fs": 1441792
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:36:49",
+            "baseline_flash": 1078665,
+            "baseline_ram": 49812,
+            "total_flash": 1310720,
+            "total_ram": 327680,
+            "total_fs": 1441792
         }
     ],
     "esp32_4mb3f": [
@@ -140,6 +140,15 @@
             "datetime": "21.09.2026 10:42:56",
             "baseline_flash": 1119205,
             "baseline_ram": 48400,
+            "total_flash": 1572864,
+            "total_ram": 327680,
+            "total_fs": 983040
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:38:13",
+            "baseline_flash": 1078681,
+            "baseline_ram": 49812,
             "total_flash": 1572864,
             "total_ram": 327680,
             "total_fs": 983040
@@ -161,6 +170,15 @@
             "total_flash": 1044464,
             "total_ram": 81920,
             "total_fs": 14655488
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:18:10",
+            "baseline_flash": 448479,
+            "baseline_ram": 37848,
+            "total_flash": 1044464,
+            "total_ram": 81920,
+            "total_fs": 14655488
         }
     ],
     "esp32cam_4mb": [
@@ -176,6 +194,15 @@
             "datetime": "21.09.2026 10:44:36",
             "baseline_flash": 1139153,
             "baseline_ram": 48488,
+            "total_flash": 3145728,
+            "total_ram": 327680,
+            "total_fs": 917504
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:39:32",
+            "baseline_flash": 1096961,
+            "baseline_ram": 49900,
             "total_flash": 3145728,
             "total_ram": 327680,
             "total_fs": 917504
@@ -224,6 +251,15 @@
             "total_flash": 4718592,
             "total_ram": 327680,
             "total_fs": 7208960
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 19:23:50",
+            "baseline_flash": 1055137,
+            "baseline_ram": 61124,
+            "total_flash": 4718592,
+            "total_ram": 327680,
+            "total_fs": 7208960
         }
     ],
     "esp32c3m_4mb": [
@@ -239,6 +275,15 @@
             "datetime": "21.09.2026 10:49:03",
             "baseline_flash": 1068062,
             "baseline_ram": 41404,
+            "total_flash": 1572864,
+            "total_ram": 327680,
+            "total_fs": 983040
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 19:07:32",
+            "baseline_flash": 1021796,
+            "baseline_ram": 42804,
             "total_flash": 1572864,
             "total_ram": 327680,
             "total_fs": 983040
@@ -260,6 +305,15 @@
             "total_flash": 1044464,
             "total_ram": 81920,
             "total_fs": 1024000
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:15:54",
+            "baseline_flash": 452727,
+            "baseline_ram": 37984,
+            "total_flash": 1044464,
+            "total_ram": 81920,
+            "total_fs": 1024000
         }
     ],
     "esp8266_2mb_ota": [
@@ -275,6 +329,15 @@
             "datetime": "21.09.2026 10:37:47",
             "baseline_flash": 474435,
             "baseline_ram": 37840,
+            "total_flash": 1044464,
+            "total_ram": 81920,
+            "total_fs": 241664
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:16:30",
+            "baseline_flash": 452731,
+            "baseline_ram": 37996,
             "total_flash": 1044464,
             "total_ram": 81920,
             "total_fs": 241664
@@ -296,6 +359,15 @@
             "total_flash": 761840,
             "total_ram": 81920,
             "total_fs": 262144
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:17:06",
+            "baseline_flash": 448495,
+            "baseline_ram": 37848,
+            "total_flash": 761840,
+            "total_ram": 81920,
+            "total_fs": 262144
         }
     ],
     "esp8285_1mb_ota": [
@@ -311,6 +383,15 @@
             "datetime": "21.09.2026 10:34:53",
             "baseline_flash": 470479,
             "baseline_ram": 37724,
+            "total_flash": 958448,
+            "total_ram": 81920,
+            "total_fs": 65536
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 18:15:15",
+            "baseline_flash": 448499,
+            "baseline_ram": 37860,
             "total_flash": 958448,
             "total_ram": 81920,
             "total_fs": 65536
@@ -332,6 +413,15 @@
             "total_flash": 1572864,
             "total_ram": 327680,
             "total_fs": 983040
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 19:28:28",
+            "baseline_flash": 1246882,
+            "baseline_ram": 41004,
+            "total_flash": 1572864,
+            "total_ram": 327680,
+            "total_fs": 983040
         }
     ],
     "esp32c6_8mb": [
@@ -347,6 +437,15 @@
             "datetime": "21.09.2026 11:23:53",
             "baseline_flash": 1284268,
             "baseline_ram": 39964,
+            "total_flash": 3072000,
+            "total_ram": 327680,
+            "total_fs": 1536000
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 19:30:09",
+            "baseline_flash": 1246884,
+            "baseline_ram": 41004,
             "total_flash": 3072000,
             "total_ram": 327680,
             "total_fs": 1536000
@@ -372,6 +471,15 @@
             "datetime": "21.09.2026 10:53:26",
             "baseline_flash": 1119205,
             "baseline_ram": 48400,
+            "total_flash": 4718592,
+            "total_ram": 327680,
+            "total_fs": 7208960
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "20.12.2026 19:25:13",
+            "baseline_flash": 1078681,
+            "baseline_ram": 49812,
             "total_flash": 4718592,
             "total_ram": 327680,
             "total_fs": 7208960

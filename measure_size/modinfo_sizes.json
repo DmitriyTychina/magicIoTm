@@ -1,21 +1,27 @@
 {
-    "DwinI": {
-        "moduleVersion": "1.0",
-        "usedFLASH": {
-            "esp32s2_4mb": 18856
-        },
-        "usedRAM": {
-            "esp32s2_4mb": 584
+    "DwinI": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 18856,
+                "esp8266_4mb": 8020
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 584,
+                "esp8266_4mb": 336
+            }
         }
-    },
+    ],
     "GyverLAMP": [
         {
             "moduleVersion": "1",
             "usedFLASH": {
-                "esp32s2_4mb": 99352
+                "esp32s2_4mb": 99352,
+                "esp8266_4mb": 70063
             },
             "usedRAM": {
-                "esp32s2_4mb": 5772
+                "esp32s2_4mb": 5772,
+                "esp8266_4mb": 7848
             }
         }
     ],
@@ -23,10 +29,12 @@
         {
             "moduleVersion": "1.0",
             "usedFLASH": {
-                "esp32s2_4mb": 11172
+                "esp32s2_4mb": 11172,
+                "esp8266_4mb": 6000
             },
             "usedRAM": {
-                "esp32s2_4mb": 16
+                "esp32s2_4mb": 16,
+                "esp8266_4mb": 216
             }
         }
     ],
@@ -34,10 +42,12 @@
         {
             "moduleVersion": "1.0.1",
             "usedFLASH": {
-                "esp32s2_4mb": 35832
+                "esp32s2_4mb": 35832,
+                "esp8266_4mb": 24600
             },
             "usedRAM": {
-                "esp32s2_4mb": 1504
+                "esp32s2_4mb": 1504,
+                "esp8266_4mb": 1892
             }
         }
     ],
@@ -45,10 +55,12 @@
         {
             "moduleVersion": "2.0",
             "usedFLASH": {
-                "esp32s2_4mb": 160728
+                "esp32s2_4mb": 160728,
+                "esp8266_4mb": "-"
             },
             "usedRAM": {
-                "esp32s2_4mb": 1544
+                "esp32s2_4mb": 1544,
+                "esp8266_4mb": "-"
             }
         }
     ],
@@ -56,10 +68,12 @@
         {
             "moduleVersion": "1.1",
             "usedFLASH": {
-                "esp32s2_4mb": "-"
+                "esp32s2_4mb": "-",
+                "esp8266_4mb": "-"
             },
             "usedRAM": {
-                "esp32s2_4mb": "-"
+                "esp32s2_4mb": "-",
+                "esp8266_4mb": "-"
             }
         }
     ],
@@ -67,10 +81,12 @@
         {
             "moduleVersion": "1.0",
             "usedFLASH": {
-                "esp32s2_4mb": 10080
+                "esp32s2_4mb": 10080,
+                "esp8266_4mb": 6096
             },
             "usedRAM": {
-                "esp32s2_4mb": 1096
+                "esp32s2_4mb": 1096,
+                "esp8266_4mb": 1264
             }
         }
     ],
@@ -155,10 +171,12 @@
         {
             "moduleVersion": "1.0",
             "usedFLASH": {
-                "esp32s2_4mb": 2160
+                "esp32s2_4mb": 2160,
+                "esp8266_4mb": 1292
             },
             "usedRAM": {
-                "esp32s2_4mb": 0
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 0
             }
         }
     ],
@@ -166,10 +184,12 @@
         {
             "moduleVersion": "1.0",
             "usedFLASH": {
-                "esp32s2_4mb": 1948
+                "esp32s2_4mb": 1948,
+                "esp8266_4mb": 1196
             },
             "usedRAM": {
-                "esp32s2_4mb": 0
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 32
             }
         }
     ],
@@ -214,6 +234,1032 @@
             },
             "usedRAM": {
                 "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "HttpGet": [
+        {
+            "moduleVersion": "1",
+            "usedFLASH": {
+                "esp32s2_4mb": 126744
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 960
+            }
+        }
+    ],
+    "IoTServo": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 7804
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 72
+            }
+        }
+    ],
+    "IRremote": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 124456
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 16
+            }
+        }
+    ],
+    "Mcp23008": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 16284
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 40
+            }
+        }
+    ],
+    "Mcp23017": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 16428
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 40
+            }
+        }
+    ],
+    "Mp3": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 10780
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 584
+            }
+        }
+    ],
+    "Multitouch": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 2444
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "MySensors": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": "-"
+            },
+            "usedRAM": {
+                "esp32s2_4mb": "-"
+            }
+        }
+    ],
+    "Pcf8574": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 9220
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "Pwm32": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 7408
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 72
+            }
+        }
+    ],
+    "SDcard": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": "-"
+            },
+            "usedRAM": {
+                "esp32s2_4mb": "-"
+            }
+        }
+    ],
+    "SIM800": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 20904
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 584
+            }
+        }
+    ],
+    "SmartBoiler": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 26016
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 824
+            }
+        }
+    ],
+    "SysExt": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 632
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Tca9555": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 9416
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "Telegram": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": "-"
+            },
+            "usedRAM": {
+                "esp32s2_4mb": "-"
+            }
+        }
+    ],
+    "TelegramLT": [
+        {
+            "moduleVersion": "2",
+            "usedFLASH": {
+                "esp32s2_4mb": 3192
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Telegram_v2": [
+        {
+            "moduleVersion": "3.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 163024
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 1092
+            }
+        }
+    ],
+    "Thermostat": [
+        {
+            "moduleVersion": "3",
+            "usedFLASH": {
+                "esp32s2_4mb": 11364
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "WakeOnLanModule": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 19748
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 440
+            }
+        }
+    ],
+    "A02Distance": [
+        {
+            "moduleVersion": "0.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 18156
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 584
+            }
+        }
+    ],
+    "Acs712": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 2268
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Ads1115": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 9036
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "AhtXX": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 12248
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 32
+            }
+        }
+    ],
+    "AnalogAdc": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1220,
+                "esp8266_4mb": 708
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 32
+            }
+        }
+    ],
+    "BH_1750": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 8300
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "BL0937": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 11584
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 576
+            }
+        }
+    ],
+    "BL0942": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 20764
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 616
+            }
+        }
+    ],
+    "Ble": [
+        {
+            "moduleVersion": "3.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 0
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Ble_part1": [
+        {
+            "moduleVersion": "3.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 0
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Ble_part2": [
+        {
+            "moduleVersion": "3.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 0
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Bme280": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 22508
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 100
+            }
+        }
+    ],
+    "Bmp280": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 20472
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 100
+            }
+        }
+    ],
+    "Dht1122": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 3952
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 24
+            }
+        }
+    ],
+    "Ds18b20": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 7828
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 24
+            }
+        }
+    ],
+    "DS2401": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": "-"
+            },
+            "usedRAM": {
+                "esp32s2_4mb": "-"
+            }
+        }
+    ],
+    "Ds2423": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 7820
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 24
+            }
+        }
+    ],
+    "Emon": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 3076
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 192
+            }
+        }
+    ],
+    "EnergyMon485": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 21600
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 1136
+            }
+        }
+    ],
+    "ExampleModule": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 2908
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "ExternalMQTT": [
+        {
+            "moduleVersion": "1.2",
+            "usedFLASH": {
+                "esp32s2_4mb": 6464
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "FreqMeter": [
+        {
+            "moduleVersion": "1.0 - Процент Пульсации и Индекс Пульсации определяется без перевода в Люксы, то есть через попугаев ADC",
+            "usedFLASH": {
+                "esp32s2_4mb": 13020
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 16488
+            }
+        }
+    ],
+    "GY21": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 8192
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 16
+            }
+        }
+    ],
+    "Hdc1080": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 8356
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "Hx710": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 2604
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Hx711": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1836
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Impulse": [
+        {
+            "moduleVersion": "3.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1880
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Ina219": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 14240
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 56
+            }
+        }
+    ],
+    "Ina226": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 14044
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 56
+            }
+        }
+    ],
+    "IoTWiegand": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": "-"
+            },
+            "usedRAM": {
+                "esp32s2_4mb": "-"
+            }
+        }
+    ],
+    "ld2410": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 24016
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 56
+            }
+        }
+    ],
+    "Max6675": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1692
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "Mhz19": [
+        {
+            "moduleVersion": "2.0  - можно переназначать пины",
+            "usedFLASH": {
+                "esp32s2_4mb": 16304
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 128
+            }
+        }
+    ],
+    "ModbusRTU": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": "-"
+            },
+            "usedRAM": {
+                "esp32s2_4mb": "-"
+            }
+        }
+    ],
+    "ModbusRTUasync": [
+        {
+            "moduleVersion": "1.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 36140
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 196
+            }
+        }
+    ],
+    "MQgas": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 15944
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "NoiseAdc": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 7692
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Ntc": [
+        {
+            "moduleVersion": "1.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 3080
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Pcf8591": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 8536
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "Presence": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 21360
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Pzem004t": [
+        {
+            "moduleVersion": "1.1",
+            "usedFLASH": {
+                "esp32s2_4mb": "-"
+            },
+            "usedRAM": {
+                "esp32s2_4mb": "-"
+            }
+        }
+    ],
+    "Pzem004t_v2": [
+        {
+            "moduleVersion": "2.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 29832
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 640
+            }
+        }
+    ],
+    "RCswitch": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 5520
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 1024
+            }
+        }
+    ],
+    "RTC": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 16304
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "S8": [
+        {
+            "moduleVersion": "2.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 8428
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 584
+            }
+        }
+    ],
+    "Scd40": [
+        {
+            "moduleVersion": "0.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 16432
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 272
+            }
+        }
+    ],
+    "Sds011": [
+        {
+            "moduleVersion": "2.0 - можно переназначать пины, за один опрос - обновляются два элемента",
+            "usedFLASH": {
+                "esp32s2_4mb": 17992
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 416
+            }
+        }
+    ],
+    "Sgp30": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 8744
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 16
+            }
+        }
+    ],
+    "Sht20": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 8748
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 16
+            }
+        }
+    ],
+    "Sht30": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 9856
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 24
+            }
+        }
+    ],
+    "SoftRTC": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 24804
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
+            }
+        }
+    ],
+    "Sonar": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1776
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "UART": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 19356
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 592
+            }
+        }
+    ],
+    "Benchmark": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 4868,
+                "esp8266_4mb": 3960
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 124
+            }
+        }
+    ],
+    "Cron": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 7004
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "DiscoveryHA": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 11188
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "DiscoveryHomeD": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 11556
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "GoogleSheet": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 125880
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 960
+            }
+        }
+    ],
+    "Loging": [
+        {
+            "moduleVersion": "4.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 21712,
+                "esp8266_4mb": 11704
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 812
+            }
+        }
+    ],
+    "Loging2": [
+        {
+            "moduleVersion": "0.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 18360
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Loging3": [
+        {
+            "moduleVersion": "0.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 18968
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "LogingDaily": [
+        {
+            "moduleVersion": "3.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 12820,
+                "esp8266_4mb": 6908
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 512
+            }
+        }
+    ],
+    "LogingHourly": [
+        {
+            "moduleVersion": "2",
+            "usedFLASH": {
+                "esp32s2_4mb": 12736
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Math": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 2688
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "owmWeather": [
+        {
+            "moduleVersion": "2.1",
+            "usedFLASH": {
+                "esp32s2_4mb": 16724
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Ping": [
+        {
+            "moduleVersion": "1.2",
+            "usedFLASH": {
+                "esp32s2_4mb": 9552
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 120
+            }
+        }
+    ],
+    "SolarCalc": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 22308
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Timer": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 1560,
+                "esp8266_4mb": 1020
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 92
+            }
+        }
+    ],
+    "UpdateServer": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 896
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0
+            }
+        }
+    ],
+    "Variable": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 620,
+                "esp8266_4mb": 348
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 0
+            }
+        }
+    ],
+    "VButton": [
+        {
+            "moduleVersion": "1.0",
+            "usedFLASH": {
+                "esp32s2_4mb": 876,
+                "esp8266_4mb": 496
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 0,
+                "esp8266_4mb": 16
+            }
+        }
+    ],
+    "Weather": [
+        {
+            "moduleVersion": "1",
+            "usedFLASH": {
+                "esp32s2_4mb": 6020
+            },
+            "usedRAM": {
+                "esp32s2_4mb": 8
             }
         }
     ]

@@ -238,5 +238,59 @@ class SandboxVersionsTest(unittest.TestCase):
         self.assertEqual(upd['iotm_sandbox']['firmware'], '1.0.0')
 
 
+class PlatformsMissingVersionTest(unittest.TestCase):
+    """platforms_missing_current_version(): платформы без замеров текущей версии."""
+
+    def setUp(self):
+        import core.config as cfg
+        self.cfg = cfg
+        self.tmp = tempfile.mkdtemp(prefix='iotm_platver_')
+        self._orig_file = cfg.PLATFORMS_FILE
+        self._orig_envs = cfg.get_platformio_platforms
+        cfg.PLATFORMS_FILE = os.path.join(self.tmp, 'platforms.json')
+        cfg.get_platformio_platforms = lambda: ['a', 'b', 'c', 'd']
+
+    def tearDown(self):
+        self.cfg.PLATFORMS_FILE = self._orig_file
+        self.cfg.get_platformio_platforms = self._orig_envs
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _write_platforms(self, data):
+        with open(self.cfg.PLATFORMS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+
+    def test_missing_and_present(self):
+        # a — есть запись текущей версии; b — только старая версия;
+        # c — старый плоский формат; d — нет в platforms.json
+        self._write_platforms({
+            'a': [{'FIRMWARE_VERSION': '1.0'}, {'FIRMWARE_VERSION': '2.0'}],
+            'b': [{'FIRMWARE_VERSION': '1.0'}],
+            'c': {'FIRMWARE_VERSION': '1.0'},
+        })
+        missing, all_envs = self.cfg.platforms_missing_current_version('2.0')
+        self.assertEqual(all_envs, ['a', 'b', 'c', 'd'])
+        self.assertEqual(missing, ['b', 'c', 'd'])
+
+    def test_record_without_version_is_not_current(self):
+        # записи без FIRMWARE_VERSION (старый формат истории) не считаются текущими
+        self._write_platforms({'a': [{}, {'FIRMWARE_VERSION': '2.0'}],
+                               'b': [{}],
+                               'c': [{'FIRMWARE_VERSION': '2.0'}],
+                               'd': [{'FIRMWARE_VERSION': '2.0'}]})
+        missing, _ = self.cfg.platforms_missing_current_version('2.0')
+        self.assertEqual(missing, ['b'])
+
+    def test_all_present_returns_empty(self):
+        self._write_platforms({e: [{'FIRMWARE_VERSION': '2.0'}]
+                               for e in ('a', 'b', 'c', 'd')})
+        missing, _ = self.cfg.platforms_missing_current_version('2.0')
+        self.assertEqual(missing, [])
+
+    def test_missing_file_all_platforms(self):
+        # platforms.json отсутствует — все платформы считаются незамеренными
+        missing, _ = self.cfg.platforms_missing_current_version('2.0')
+        self.assertEqual(missing, ['a', 'b', 'c', 'd'])
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -1353,8 +1353,21 @@ def update_platforms_data(env, sizes, fw_version=None):
             prev_baseline = int(rec["baseline_flash"])
             break
 
+    new_version = fw_version if fw_version is not None else read_firmware_version()
+    last = entry[-1] if entry and isinstance(entry[-1], dict) else None
+
+    # Не создаём новую запись, если версия прошивки и baseline-размеры
+    # не изменились относительно последнего замера платформы.
+    if (last is not None
+            and last.get("FIRMWARE_VERSION") == new_version
+            and last.get("baseline_flash") == sizes["baseline_flash"]
+            and last.get("baseline_ram") == sizes["baseline_ram"]):
+        if prev_baseline is not None:
+            return int(sizes["baseline_flash"]) - prev_baseline
+        return None
+
     record = {
-        "FIRMWARE_VERSION": fw_version if fw_version is not None else read_firmware_version(),
+        "FIRMWARE_VERSION": new_version,
         "datetime": datetime.now().strftime("%d.%m.%Y %H:%M:%S"),
         "baseline_flash": sizes["baseline_flash"],
         "baseline_ram": sizes["baseline_ram"],
@@ -1725,6 +1738,10 @@ def main():
     if args.limit is not None:
         modules_by_env = {e: mods[: args.limit] for e, mods in modules_by_env.items()}
 
+    # Режим «только база»: модули не измеряются, не учитываем их в счётчике сборок.
+    if args.baseline_only:
+        modules_by_env = {e: [] for e in envs}
+
     # -------------------------------------------------------------------------
     # DRY RUN — только показать информацию, не собирать
     # -------------------------------------------------------------------------
@@ -1746,8 +1763,10 @@ def main():
     log_step(f"Профиль: {profile_path.name}")
     log_step(f"Платформы: {', '.join(envs)}")
     total_modules = sum(len(modules_by_env[e]) for e in envs)
+    # В режиме «предыдущие замеры» базовые сборки не выполняются — не учитываем их.
+    baseline_builds = len(envs) if baseline_source == "build" else 0
     limit_note = f" (первые {args.limit} на платформу)" if args.limit is not None else ""
-    log_step(f"Всего сборок: baseline × {len(envs)} + {total_modules} модулей {limit_note}")
+    log_step(f"Всего сборок: baseline × {baseline_builds} + {total_modules} модулей {limit_note}")
 
     # -------------------------------------------------------------------------
     # СОХРАНЕНИЕ platformio.ini — будет модифицироваться PrepareProject.py
@@ -1814,7 +1833,13 @@ def main():
             # ИСТОЧНИК «НОВЫЕ ЗАМЕРЫ»: выполняется базовая сборка БЕЗ МОДУЛЕЙ.
             # -----------------------------------------------------------------
             log_section("Базовая сборка (без модулей)")
-            for env in envs:
+            total_baseline = len(envs)
+            for i, env in enumerate(envs):
+                _check_abort()
+                # Показываем платформу, которая обрабатывается в данный момент,
+                # чтобы в потоке лога (и в модальном окне панели) было видно,
+                # для какой платформы идёт базовая сборка без модулей.
+                log_step(f"[{i + 1}/{total_baseline}] Платформа: {env}")
                 prof = build_profile_with_modules(prof_template, baseline_paths, env)
                 tmp_profile = _make_temp_profile(prof)
                 ok = run_prepare_project(str(tmp_profile), env)
@@ -1846,21 +1871,23 @@ def main():
                     f"total FS={total_fs:,} B, FS занято={fs_used:,} B"
                 )
 
+                # Сохраняем замер платформы в platforms.json сразу после её
+                # базовой сборки: прерывание/ошибка на следующих платформах
+                # не должна терять уже полученные результаты.
+                delta = update_platforms_data(env, baseline_sizes[env])
+                if delta is None:
+                    log_ok(f"{env}: platforms.json — первая запись истории замеров")
+                elif delta == 0:
+                    log_ok(f"{env}: размер базы не изменился (0 B)")
+                else:
+                    log_ok(f"{env}: размер базы изменился на {delta:+d} B")
+
         # -------------------------------------------------------------------------
-        # СОХРАНЕНИЕ platforms.json сразу после базовой сборки
+        # СОХРАНЕНИЕ platforms.json
         # -------------------------------------------------------------------------
         # Если использованы предыдущие замеры — перезаписывать их не нужно.
-        # Обновление выполняется только после новых замеров (baseline_source == 'build').
-        if baseline_source == "build":
-            for env in envs:
-                if env in baseline_sizes:
-                    delta = update_platforms_data(env, baseline_sizes[env])
-                    if delta is None:
-                        log_ok(f"{env}: platforms.json — первая запись истории замеров")
-                    elif delta == 0:
-                        log_ok(f"{env}: размер базы не изменился (0 B)")
-                    else:
-                        log_ok(f"{env}: размер базы изменился на {delta:+d} B")
+        # Новые замеры (baseline_source == 'build') уже сохранены по мере готовности.
+        if baseline_source == "build" and baseline_sizes:
             log_ok(f"platforms.json обновлён: {PLATFORMS_JSON}")
 
         # -------------------------------------------------------------------------

@@ -7,7 +7,8 @@ from flask import Blueprint, request, jsonify, Response
 from core.builder import get_platformio_path, is_running as build_is_running
 from core.measurer import start, is_running as measure_is_running, event_stream, stop
 from core.config import (PROJECT_ROOT, scan_modinfo, load_platforms, _project_dir,
-                         BASE_DIR, MEASURE_SCRIPT, get_platformio_platforms)
+                         BASE_DIR, MEASURE_SCRIPT, get_platformio_platforms,
+                         platforms_missing_current_version, read_firmware_version)
 from iotm_paths import MAGICIOTM_ROOT
 from utils import sandbox
 
@@ -30,7 +31,10 @@ def api_measure_start():
     scope = data.get('scope', 'all')
     module_path = (data.get('module') or '').strip()
     platform = (data.get('platform') or '').strip() or globals_.current_platform
-    # Область замера базы: 'current' — только выбранная платформа, 'all' — все
+    # Область замера базы:
+    #   'current' — только выбранная платформа,
+    #   'all'     — все платформы проекта,
+    #   'all_old' — только платформы без замеров текущей версии прошивки
     plat_scope = data.get('platforms_scope') or 'current'
 
     # Проверка песочницы: если IoTManager или версии модулей обновились —
@@ -63,8 +67,20 @@ def api_measure_start():
     env_list = [platform]
     if scope == 'baseline' and plat_scope == 'all':
         env_list = get_platformio_platforms() or [platform]
+    elif scope == 'baseline' and plat_scope == 'all_old':
+        # Только платформы, для которых нет ни одной записи текущей версии
+        # прошивки (FIRMWARE_VERSION) в истории platforms.json.
+        fw_version = read_firmware_version()
+        missing, _ = platforms_missing_current_version(fw_version)
+        if not missing:
+            return jsonify({
+                "success": False,
+                "error": "Для всех платформ уже есть замеры текущей версии прошивки"
+                         + (f" ({fw_version})" if fw_version else ""),
+            }), 409
+        env_list = missing
 
-    args = ['--no-color', '--pio', get_platformio_path(), '--baseline', 'prev']
+    args = ['--no-color', '--pio', get_platformio_path()]
     for env in env_list:
         args += ['--env', env]
     label = f"{globals_.current_project.get('category', '')}/{globals_.current_project.get('name', '')}"
@@ -72,7 +88,7 @@ def api_measure_start():
     if scope == 'module':
         if not module_path:
             return jsonify({"success": False, "error": "Модуль не указан"}), 400
-        args += ['--module', module_path]
+        args += ['--baseline', 'prev', '--module', module_path]
         label = f"{label} · модуль {module_path.split('/')[-1]}"
     elif scope == 'baseline':
         args += ['--baseline', 'build', '--baseline-only']
@@ -81,11 +97,11 @@ def api_measure_start():
         else:
             label = f"{label} · базовая прошивка"
     elif scope == 'profile':
-        args += ['--mode', '2']
+        args += ['--baseline', 'prev', '--mode', '2']
     elif scope == 'without':
-        args += ['--mode', '3']
+        args += ['--baseline', 'prev', '--mode', '3']
     else:
-        args += ['--mode', '1']
+        args += ['--baseline', 'prev', '--mode', '1']
 
     args += ['--project-dir', _project_dir(globals_.current_project)]
 

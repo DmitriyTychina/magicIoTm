@@ -223,6 +223,47 @@ def get_platformio_platforms():
     return load_platformio_envs(ini)
 
 
+def platforms_missing_current_version(version=None):
+    """Платформы, для которых в platforms.json НЕТ замеров текущей версии прошивки.
+
+    Используется режимом «Замер базы → платформы старых версий»: измеряются
+    базовые размеры только тех платформ, которые ещё не замерены для текущей
+    версии FIRMWARE_VERSION.
+
+    Возвращает кортеж (missing, all_envs):
+      all_envs — все платформы проекта (из platformio.ini, в порядке следования);
+      missing  — подсписок платформ, у которых ни в одной записи истории замеров
+                 platforms.json нет FIRMWARE_VERSION == текущей версии (либо
+                 платформы вообще нет в platforms.json).
+    """
+    all_envs = get_platformio_platforms()
+    if version is None:
+        version = read_firmware_version()
+    try:
+        with open(PLATFORMS_FILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except Exception as e:
+        logger.warning(f"platforms.json: {e}")
+        data = {}
+    missing = []
+    for env in all_envs:
+        entry = data.get(env)
+        if isinstance(entry, list):
+            records = entry
+        elif isinstance(entry, dict):
+            records = [entry]  # старый плоский формат
+        else:
+            records = []
+        has_current = any(
+            isinstance(rec, dict)
+            and str(rec.get("FIRMWARE_VERSION", "")).strip() == version
+            for rec in records
+        )
+        if not has_current:
+            missing.append(env)
+    return missing, all_envs
+
+
 def _load_modinfo(fp):
     """Читает один modinfo.json в компактную запись кэша (или None)."""
     with open(fp, 'r', encoding='utf-8') as f:
