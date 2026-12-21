@@ -24,7 +24,10 @@ body.dark{background:var(--bg);color:var(--text)}
 /* Sidebar */
 .sidebar-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
 .sidebar-header h1{font-size:16px;font-weight:600;flex:1}
-.app-version{font-size:11px;font-weight:400;color:var(--muted);margin-left:4px}
+.app-version{font-size:11px;font-weight:400;color:var(--muted);margin-left:4px;padding:1px 6px;border:1px solid transparent;border-radius:10px;background:none;cursor:pointer;transition:0.15s}
+.app-version:hover{color:var(--accent);border-color:var(--accent);background:rgba(74,144,217,0.1)}
+.app-version.update-available{color:#fff;background:var(--accent);border-color:var(--accent)}
+.app-version.checking{opacity:.6;cursor:wait}
 .sidebar-actions{padding:8px;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
 .sidebar-actions button{font-size:12px;padding:4px 8px}
 .project-tree{flex:1;overflow-y:auto;padding:8px;scrollbar-width:none;-ms-overflow-style:none}
@@ -375,7 +378,7 @@ body.dark .tok-bracket{background:#f9a825;color:#1a1a1a}
   <!-- Sidebar -->
   <div class="sidebar">
     <div class="sidebar-header">
-      <h1>MagicIoTm <span id="appVersion" class="app-version" title="Версия приложения"></span></h1>
+      <h1>MagicIoTm <button type="button" id="appVersion" class="app-version" onclick="checkAppUpdate({manual:true})" title="Проверить обновление приложения"></button></h1>
       <button class="btn-sm" onclick="toggleTheme()" title="Тема">🌙</button>
     </div>
     <div class="platformio-sep">
@@ -4755,28 +4758,68 @@ async function fetchAppVersion(){
   return response.json();
 }
 
+function formatAppVersion(version){
+  if(!version) return '';
+  const text = String(version).trim();
+  return /^v/i.test(text) ? text : `v${text}`;
+}
+
 async function loadAppVersion(){
   try{
     const info = await fetchAppVersion();
-    const version = info.current_version || '';
     const el = document.getElementById('appVersion');
-    if(el) el.textContent = version ? `v${version}`.replace(/^vv/i, 'v') : '';
+    if(el) el.textContent = formatAppVersion(info.current_version) || 'v?';
   }catch(_){ /* сервер недоступен */ }
 }
 
-async function checkAppUpdate(){
+async function checkAppUpdate(opts){
+  const manual = !!(opts && opts.manual);
+  const el = document.getElementById('appVersion');
+  const initialText = el ? el.textContent : '';
+  if(manual && el){
+    if(el.classList.contains('checking')) return;
+    el.classList.add('checking');
+    el.textContent = 'Проверка...';
+  }
   try{
     const info = await fetchAppVersion();
-    if(!info.success || !info.update_available) return;
-    const accepted = confirm(`Доступна новая версия MagicIoTm: ${info.latest_version} (установлена: ${info.current_version}).\n\nУстановить обновление сейчас?`);
+    if(el){
+      el.classList.remove('checking');
+      el.textContent = formatAppVersion(info.current_version) || initialText || 'v?';
+    }
+    if(!info.success){
+      if(manual) toast('Не удалось проверить обновление: ' + (info.message || 'нет связи с сервером'), 'error');
+      return;
+    }
+    if(info.latest_version && el){
+      el.title = `Текущая: ${formatAppVersion(info.current_version)||'?'} · последняя: ${formatAppVersion(info.latest_version)}`;
+    }
+    if(!info.update_available){
+      if(manual){
+        if(info.latest_version && el) el.classList.remove('update-available');
+        toast(info.latest_version
+          ? `Установлена последняя версия (${formatAppVersion(info.current_version)})`
+          : (info.message || 'Обновлений нет'), 'info');
+      }
+      return;
+    }
+    if(el) el.classList.add('update-available');
+    const accepted = confirm(`Доступна новая версия MagicIoTm: ${formatAppVersion(info.latest_version)} (установлена: ${formatAppVersion(info.current_version) || 'неизвестна'}).\n\nУстановить обновление сейчас?`);
     if(!accepted){
       if(info.release_url && confirm('Открыть страницу релиза на GitHub?')) window.open(info.release_url, '_blank', 'noopener');
       return;
     }
+    toast('Установка обновления...');
     const result = await (await fetch('/api/app/update', {method:'POST'})).json();
-    if(result.success) alert(`Обновление до ${result.version} установлено. Перезапустите приложение.`);
-    else alert(`Не удалось обновить приложение: ${result.error || 'неизвестная ошибка'}`);
-  }catch(error){ console.warn('Проверка обновлений MagicIoTm не удалась:', error); }
+    if(result.success){
+      if(el){ el.classList.remove('update-available'); }
+      alert(`Обновление до ${formatAppVersion(result.version)} установлено. Перезапустите приложение.`);
+    }else alert(`Не удалось обновить приложение: ${result.error || 'неизвестная ошибка'}`);
+  }catch(error){
+    if(el){ el.classList.remove('checking'); el.textContent = initialText || 'v?'; }
+    if(manual) toast('Не удалось проверить обновление: ' + (error.message || 'ошибка сети'), 'error');
+    else console.warn('Проверка обновлений MagicIoTm не удалась:', error);
+  }
 }
 
 function checkEsptoolUpdate(){
