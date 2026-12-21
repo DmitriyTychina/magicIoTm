@@ -1920,6 +1920,10 @@ def main():
                 idx += 1
                 active_paths = baseline_paths | {mod["path"]}
 
+                # Показываем модуль, который компилируется сейчас, чтобы его имя
+                # было видно в модалке замера ДО завершения компиляции.
+                log_step(f"[{idx}/{total_modules}] {mod['moduleName']} ({env})")
+
                 # Создаём профиль и запускаем подготовку
                 prof = build_profile_with_modules(prof_template, active_paths, env)
                 tmp_profile = _make_temp_profile(prof)

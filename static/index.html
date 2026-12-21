@@ -4823,6 +4823,10 @@ let measureBaselineSteps = 0;       // сколько из них — базов
 let measureBaselineDone = 0;        // завершено базовых сборок
 let measureRunStartTime = null;     // время старта замера (для ETA)
 let measureCurrentModuleName = '';  // имя модуля, обрабатываемого сейчас
+let measureEtaEndTime = null;       // абсолютное время окончания замера по оценке ETA
+let measureEtaForDone = -1;         // measureDoneSteps, для которого посчитана оценка
+let measureEtaForTotal = -1;        // measureTotalSteps, для которого посчитана оценка
+let measureEtaTimer = null;         // интервал, уменьшающий секунды ETA
 
 // ==================== Замер базы: выбор области ====================
 async function showBaselineScopeModal(){
@@ -4928,12 +4932,17 @@ function openMeasureModal(){
   measureBaselineDone = 0;
   measureRunStartTime = null;
   measureCurrentModuleName = '';
+  measureEtaEndTime = null;
+  measureEtaForDone = -1;
+  measureEtaForTotal = -1;
   document.getElementById('measureOverlay').classList.add('active');
+  startMeasureEtaTimer();
 }
 
 function closeMeasureModal(){
   if(measureStream){ measureStream.close(); measureStream = null; }
   measureDone = true;
+  stopMeasureEtaTimer();
   clearModalProc();
   document.getElementById('measureOverlay').classList.remove('active');
 }
@@ -4968,6 +4977,7 @@ function flushMeasureLog(){
 //   «Всего сборок: baseline × N + M модулей» — общее число сборок
 //   «● [{idx}/{total}] Платформа: {env}» — обрабатывается базовая сборка платформы
 //   «✓ {env}: baseline Flash=...» — завершена базовая сборка платформы
+//   «● [{idx}/{total}] {имя} ({env})» — начата компиляция модуля
 //   «✓/✗ [{idx}/{total}] {имя} (...)» — прогресс по модулям
 function parseMeasureProgress(text){
   // Общее число сборок (базовые + модули)
@@ -5000,6 +5010,21 @@ function parseMeasureProgress(text){
     const idx = parseInt(mPlat[1], 10);
     measureCurrentModuleName = 'Платформа: ' + mPlat[3].trim();
     measureDoneSteps = Math.max(0, idx - 1);
+    updateMeasureProgressUI();
+    saveMeasureProgress();
+    return;
+  }
+  // Начало компиляции модуля: «● [idx/total] имя (платформа)»
+  const mStart = text.match(/^\s*●\s*\[(\d+)\/(\d+)\]\s*([^—(]+?)\s*(?:\(|—)/);
+  if(mStart){
+    const idx = parseInt(mStart[1], 10);
+    const totalFromLog = parseInt(mStart[2], 10);
+    const name = mStart[3].trim();
+    if(totalFromLog > 0){
+      measureTotalSteps = measureBaselineSteps + totalFromLog;
+    }
+    measureCurrentModuleName = name;
+    measureDoneSteps = measureBaselineSteps + Math.max(0, idx - 1);
     updateMeasureProgressUI();
     saveMeasureProgress();
     return;
@@ -5040,31 +5065,64 @@ function updateMeasureProgressUI(){
   wrap.style.display = '';
   const fill = document.getElementById('measureProgressFill');
   const pt = document.getElementById('measureProgressText');
-  const et = document.getElementById('measureEtaText');
   const cm = document.getElementById('measureCurrentModule');
   const done = measureDoneSteps;
   const total = measureTotalSteps;
   const pct = total > 0 ? Math.round(done / total * 100) : 0;
   if(fill){ fill.style.width = Math.min(pct,100) + '%'; }
-  if(pt){ pt.textContent = total > 0 ? done + ' из ' + total + ' сборок' : '—'; }
+  if(pt){ pt.textContent = total > 0 ? 'Сборка ' + (done + 1) + ' из ' + total + ' сборок' : '—'; }
   if(cm){ cm.textContent = measureCurrentModuleName || '—'; }
-  // ETA: среднее время одной сборки по прошедшему времени замера
-  if(et){
-    if(total > 0 && measureRunStartTime){
-      const elapsed = Date.now() - measureRunStartTime;
-      if(done > 0){
-        const avg = elapsed / done;
-        const remaining = Math.max(0, total - done);
-        et.textContent = remaining > 0
-          ? '≈ ' + formatEta(avg * remaining) + ' осталось'
-          : 'завершение…';
-      } else {
-        et.textContent = 'оценка…';
-      }
-    } else {
-      et.textContent = '—';
+  // ETA: среднее время одной сборки по прошедшему времени замера.
+  // Оценка фиксируется как абсолютное время окончания (measureEtaEndTime) и
+  // пересчитывается только при изменении числа завершённых сборок. Между
+  // событиями лога секунды уменьшает таймер (tickMeasureEta).
+  if(total > 0 && measureRunStartTime && done > 0){
+    if(done !== measureEtaForDone || total !== measureEtaForTotal){
+      const avg = (Date.now() - measureRunStartTime) / done;
+      const remaining = Math.max(0, total - done);
+      measureEtaEndTime = remaining > 0 ? Date.now() + avg * remaining : null;
+      measureEtaForDone = done;
+      measureEtaForTotal = total;
     }
+  } else {
+    measureEtaEndTime = null;
+    measureEtaForDone = -1;
+    measureEtaForTotal = -1;
   }
+  renderMeasureEta();
+}
+
+function renderMeasureEta(){
+  const et = document.getElementById('measureEtaText');
+  if(!et) return;
+  const total = measureTotalSteps;
+  const done = measureDoneSteps;
+  if(!(total > 0 && measureRunStartTime)){
+    et.textContent = '—';
+  } else if(done <= 0){
+    et.textContent = 'оценка…';
+  } else if(total - done <= 0){
+    et.textContent = 'завершение…';
+  } else if(measureEtaEndTime === null){
+    et.textContent = 'оценка…';
+  } else {
+    const left = Math.max(0, measureEtaEndTime - Date.now());
+    et.textContent = '≈ ' + formatEta(left) + ' осталось';
+  }
+}
+
+function tickMeasureEta(){
+  if(measureDone) return;
+  renderMeasureEta();
+}
+
+function startMeasureEtaTimer(){
+  stopMeasureEtaTimer();
+  measureEtaTimer = setInterval(tickMeasureEta, 1000);
+}
+
+function stopMeasureEtaTimer(){
+  if(measureEtaTimer){ clearInterval(measureEtaTimer); measureEtaTimer = null; }
 }
 
 function formatEta(ms){
@@ -5082,6 +5140,7 @@ function formatEta(ms){
 function measureFinish(){
   if(measureStream){ measureStream.close(); measureStream = null; }
   measureDone = true;
+  stopMeasureEtaTimer();
   setMeasureButton('Закрыть', 'Закрыть', true, closeMeasureModal);
   clearModalProc();
   // Скрываем прогресс-блок
@@ -5106,20 +5165,33 @@ async function startMeasure(scope, modulePath, label, platScope){
   const projLabel = label || ('Проект: ' + (currentProject.name === 'PlatformIO' ? 'PlatformIO' : `${currentProject.category} / ${currentProject.name}`));
   if(scope === 'module') setMeasureTitle('⚖️ Замер размера модуля');
   else if(scope === 'baseline') setMeasureTitle('⚖️ Замер размера прошивки без модулей');
-  else setMeasureTitle('⚖️ Замер размера модулей');
+  // Извлекаем имя модуля из пути для отображения в модалке до начала замера
+  let currentModuleName = '';
+  if(scope === 'module' && modulePath){
+    currentModuleName = modulePath.split('/').pop();
+  }
+
+  setMeasureTitle(scope === 'module'
+    ? '⚖️ Замер размера модуля'
+    : scope === 'baseline'
+      ? '⚖️ Замер размера прошивки без модулей'
+      : '⚖️ Замер размера модулей');
+
+  // Сохраняем состояние модалки до её открытия (чтобы measureCurrentModuleName восстанавливался из saved)
+  saveModalProc({type:'measure', scope, modulePath, platScope: measurePlatScope,
+    label: currentModuleName || (scope === 'module' ? 'Модуль: ' + modulePath.split('/').pop() : '') + ' · Платформа: ' + measurePlatform, platform: measurePlatform,
+    totalSteps: 0, doneSteps: 0, baselineSteps: 0, baselineDone: 0,
+    startedAt: Date.now(), currentModule: currentModuleName});
+
   openMeasureModal();
-  document.getElementById('measureSub').textContent = scope === 'module'
-    ? 'Модуль: ' + modulePath.split('/').pop() + ' для ' + measurePlatform
-    : projLabel + ' · Платформа: ' + measurePlatform;
+  // Устанавливаем имя модуля сразу после открытия модалки,
+  // чтобы оно отображалось ДО начала компиляции первого модуля.
+  measureCurrentModuleName = currentModuleName;
+  document.getElementById('measureSub').textContent = currentModuleName || (scope === 'module' ? 'Модуль: ' + modulePath.split('/').pop() : '') + ' · Платформа: ' + measurePlatform;
   const mwrap = document.getElementById('measureProgressWrap');
   if(mwrap) mwrap.style.display = '';
   setMeasureButton('Отмена', 'Прервать замер', false, abortMeasure);
-  // Сохраняем до медленной подготовки песочницы и POST /measure/start:
-  // перезагрузка на этой стадии тоже должна восстановить модалку.
-  saveModalProc({type:'measure', scope, modulePath, platScope: measurePlatScope,
-    label: document.getElementById('measureSub').textContent, platform: measurePlatform,
-    totalSteps: 0, doneSteps: 0, baselineSteps: 0, baselineDone: 0,
-    startedAt: Date.now(), currentModule: ''});
+  updateMeasureProgressUI();
   // Снапшот базовых размеров до замера — для расчёта дельты по завершении
   measureBaselineBefore = scope === 'baseline' ? await fetchBaselineMap() : null;
   // Песочница: если IoTManager/модули обновились — спрашиваем пользователя.
