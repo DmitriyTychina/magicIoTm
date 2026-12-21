@@ -98,6 +98,11 @@ def init():
     start_wifi_worker()           # поиск AP-сетей модулей (iotm*) в эфире
     startup_check()               # esptool: проверка + автоустановка при отсутствии
     platformio_tools.startup_check()  # PlatformIO: только проверка (установку предлагает UI)
+    try:
+        from utils.app_update import check_update
+        check_update()            # проверка версии MagicIoTm на GitHub в логе
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Не удалось выполнить проверку версии MagicIoTm: %s", e)
     logger.info("Готов к работе")
     logger.info("=" * 60)
 

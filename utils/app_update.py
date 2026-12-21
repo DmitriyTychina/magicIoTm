@@ -39,24 +39,31 @@ def _git_version():
 def check_update():
     """Возвращает текущую и последнюю версию; текущая определяется по git-тегу."""
     current = _git_version() or 'неизвестна (рабочая копия без git-тега)'
+    logger.info('Проверка версии MagicIoTm: текущая=%s, репозиторий=https://github.com/%s', current, REPOSITORY)
     try:
         try:
             release = json.loads(_request(API_URL).decode('utf-8'))
+            logger.info('GitHub: получен последний release %s', release.get('tag_name') or release.get('name') or 'без тега')
         except Exception:
             tags = json.loads(_request(TAGS_URL).decode('utf-8'))
             release = tags[0] if tags else {}
+            logger.info('GitHub: release не найден, использованы теги; последний тег: %s', release.get('name') or 'нет')
         latest = release.get('tag_name') or release.get('name')
         if not latest:
+            logger.info('Проверка версии MagicIoTm: тегов релизов в репозитории пока нет')
             return {'success': True, 'current_version': current, 'latest_version': None,
                     'update_available': False, 'release_url': None, 'release_name': '',
                     'message': 'В репозитории пока нет тегов релизов'}
         current_tuple = _version_tuple(current)
         latest_tuple = _version_tuple(latest)
+        update_available = bool(latest_tuple and (not current_tuple or latest_tuple > current_tuple))
+        logger.info('Проверка версии MagicIoTm: текущая=%s, последняя=%s, доступно_обновление=%s', current, latest, update_available)
         return {'success': True, 'current_version': current, 'latest_version': latest,
-                'update_available': bool(latest_tuple and (not current_tuple or latest_tuple > current_tuple)),
+                'update_available': update_available,
                 'release_url': release.get('html_url') or f'https://github.com/{REPOSITORY}/tree/{latest}',
                 'release_name': release.get('name') or latest, 'message': None}
     except (URLError, TimeoutError, ValueError, OSError) as exc:
+        logger.warning('Проверка версии MagicIoTm на GitHub не удалась: %s', exc)
         return {'success': False, 'current_version': current, 'latest_version': None,
                 'update_available': False, 'message': str(exc)}
 

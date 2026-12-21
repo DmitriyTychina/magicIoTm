@@ -24,6 +24,7 @@ body.dark{background:var(--bg);color:var(--text)}
 /* Sidebar */
 .sidebar-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
 .sidebar-header h1{font-size:16px;font-weight:600;flex:1}
+.app-version{font-size:11px;font-weight:400;color:var(--muted);margin-left:4px}
 .sidebar-actions{padding:8px;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
 .sidebar-actions button{font-size:12px;padding:4px 8px}
 .project-tree{flex:1;overflow-y:auto;padding:8px;scrollbar-width:none;-ms-overflow-style:none}
@@ -374,7 +375,7 @@ body.dark .tok-bracket{background:#f9a825;color:#1a1a1a}
   <!-- Sidebar -->
   <div class="sidebar">
     <div class="sidebar-header">
-      <h1>MagicIoTm</h1>
+      <h1>MagicIoTm <span id="appVersion" class="app-version" title="Версия приложения"></span></h1>
       <button class="btn-sm" onclick="toggleTheme()" title="Тема">🌙</button>
     </div>
     <div class="platformio-sep">
@@ -3287,6 +3288,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   connectDevicesStream();
   connectWifiAntenna();   // поиск AP-сетей модулей (кнопка 📶 в списке устройств)
   checkAppUpdate();
+  loadAppVersion();
   checkEsptoolUpdate();
   checkPlatformio();
   // Открываем последний проект из истории (при отсутствии — PlatformIO)
@@ -4748,10 +4750,23 @@ async function startOta(){
 }
 
 // ==================== Проверка обновлений MagicIoTm и esptool ====================
+async function fetchAppVersion(){
+  const response = await fetch('/api/app/update');
+  return response.json();
+}
+
+async function loadAppVersion(){
+  try{
+    const info = await fetchAppVersion();
+    const version = info.current_version || '';
+    const el = document.getElementById('appVersion');
+    if(el) el.textContent = version ? `v${version}`.replace(/^vv/i, 'v') : '';
+  }catch(_){ /* сервер недоступен */ }
+}
+
 async function checkAppUpdate(){
   try{
-    const response = await fetch('/api/app/update');
-    const info = await response.json();
+    const info = await fetchAppVersion();
     if(!info.success || !info.update_available) return;
     const accepted = confirm(`Доступна новая версия MagicIoTm: ${info.latest_version} (установлена: ${info.current_version}).\n\nУстановить обновление сейчас?`);
     if(!accepted){
