@@ -183,9 +183,12 @@ def api_open_project(category, name):
     about = projects.load_project_about(category, name)
     # Определяем платформу из конфига;
     # при восстановлении сохраняем платформу, выбранную на момент перезагрузки
+    # страницы; но если выбора в текущей сессии сервера ещё не было
+    # (первое открытие после запуска сервера) — берём её из конфига проекта
     de = config.get("projectProp", {}).get("platformio", {}).get("default_envs", "")
-    if de and not (restore and globals_.current_platform):
+    if de and (not restore or not globals_.platform_selected):
         globals_.current_platform = de
+        globals_.platform_selected = True
     logger.info(f"Открыт проект: {category}/{name}" + (" (восстановление)" if restore else ""))
     return jsonify({"success": True, "config": config, "about": about, "platform": globals_.current_platform})
 
@@ -211,9 +214,12 @@ def api_open_platformio():
         projects.save_history(projects.PLATFORMIO_PROJECT, projects.PLATFORMIO_PROJECT)
     # Платформа по умолчанию из конфига;
     # при восстановлении сохраняем платформу, выбранную на момент перезагрузки
+    # страницы; но если выбора в текущей сессии сервера ещё не было
+    # (первое открытие после запуска сервера) — берём её из конфига проекта
     de = config.get("projectProp", {}).get("platformio", {}).get("default_envs", "")
-    if de and not (restore and globals_.current_platform):
+    if de and (not restore or not globals_.platform_selected):
         globals_.current_platform = de
+        globals_.platform_selected = True
     logger.info(f"Открыт проект: {projects.PLATFORMIO_PROJECT}" + (" (восстановление)" if restore else ""))
     return jsonify({
         "success": True,

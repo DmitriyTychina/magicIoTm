@@ -11,6 +11,11 @@ import threading
 current_project = None          # {"category": ..., "name": ...}
 current_config = None           # dict — полная конфигурация проекта
 current_platform = "esp8266_4mb"  # текущая платформа (env)
+# Платформа явно выбрана (пользователем или открытым проектом) в текущей
+# сессии сервера. Нужно, чтобы при восстановлении проекта после перезапуска
+# сервера (когда выбора ещё не было) платформа бралась из конфига проекта,
+# а не оставалась дефолтной.
+platform_selected = False
 
 # ==================== Кэши ====================
 modinfo_cache = {}              # module_name -> {usedFLASH, usedRAM, usedLibs, about}

@@ -52,6 +52,7 @@ def api_change_platform():
                     m["active"] = False
                     disabled += 1
         globals_.current_platform = new_plat
+        globals_.platform_selected = True
         globals_.current_config.setdefault("projectProp", {}).setdefault("platformio", {})["default_envs"] = new_plat
         projects.save_project_config(globals_.current_project["category"], globals_.current_project["name"], globals_.current_config)
     fp, fu, ft, rp, ru, rt = calc_size()

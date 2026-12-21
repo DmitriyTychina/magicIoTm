@@ -326,6 +326,7 @@ def api_device_copy_to_project(device_key):
             globals_.current_config = cfg
             if default_envs:
                 globals_.current_platform = default_envs
+                globals_.platform_selected = True
 
     logger.info(f"Устройство скопировано в проект: {device_key} ({section.upper()}) -> "
                 f"{dst_cat}/{dst_name}{' (проект создан)' if created else ''}")
