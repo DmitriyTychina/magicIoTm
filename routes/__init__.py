@@ -17,6 +17,7 @@ from routes.ota import bp as ota_bp
 from routes.scenario import bp as scenario_bp
 from routes.devices import devices_bp
 from routes.sandbox import bp as sandbox_bp
+from routes.updates import bp as updates_bp
 
 __all__ = [
     "projects_bp",
@@ -32,4 +33,5 @@ __all__ = [
     "scenario_bp",
     "devices_bp",
     "sandbox_bp",
+    "updates_bp",
 ]

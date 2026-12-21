@@ -3286,6 +3286,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   loadProjects();
   connectDevicesStream();
   connectWifiAntenna();   // поиск AP-сетей модулей (кнопка 📶 в списке устройств)
+  checkAppUpdate();
   checkEsptoolUpdate();
   checkPlatformio();
   // Открываем последний проект из истории (при отсутствии — PlatformIO)
@@ -4746,7 +4747,23 @@ async function startOta(){
   }
 }
 
-// ==================== Проверка обновления esptool ====================
+// ==================== Проверка обновлений MagicIoTm и esptool ====================
+async function checkAppUpdate(){
+  try{
+    const response = await fetch('/api/app/update');
+    const info = await response.json();
+    if(!info.success || !info.update_available) return;
+    const accepted = confirm(`Доступна новая версия MagicIoTm: ${info.latest_version} (установлена: ${info.current_version}).\n\nУстановить обновление сейчас?`);
+    if(!accepted){
+      if(info.release_url && confirm('Открыть страницу релиза на GitHub?')) window.open(info.release_url, '_blank', 'noopener');
+      return;
+    }
+    const result = await (await fetch('/api/app/update', {method:'POST'})).json();
+    if(result.success) alert(`Обновление до ${result.version} установлено. Перезапустите приложение.`);
+    else alert(`Не удалось обновить приложение: ${result.error || 'неизвестная ошибка'}`);
+  }catch(error){ console.warn('Проверка обновлений MagicIoTm не удалась:', error); }
+}
+
 function checkEsptoolUpdate(){
   fetch('/api/tools/esptool').then(r=>r.json()).then(d=>{
     if(d && d.needs_update && d.latest_version &&

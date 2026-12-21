@@ -1,0 +1,103 @@
+"""Проверка и установка обновлений MagicIoTm из GitHub."""
+import json
+import logging
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+from iotm_paths import MAGICIOTM_ROOT
+logger = logging.getLogger(__name__)
+REPOSITORY = 'DmitriyTychina/magicIoTm'
+API_URL = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
+TAGS_URL = f'https://api.github.com/repos/{REPOSITORY}/tags'
+
+
+def _request(url):
+    req = Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'MagicIoTm-updater'})
+    with urlopen(req, timeout=12) as response:
+        return response.read()
+
+
+def _version_tuple(value):
+    parts = re.findall(r'\d+', str(value or ''))
+    return tuple(int(p) for p in parts) if parts else ()
+
+
+def _git_version():
+    try:
+        result = subprocess.run(['git', '-C', MAGICIOTM_ROOT, 'describe', '--tags', '--abbrev=0'],
+                                capture_output=True, text=True, timeout=5, check=True)
+        return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def check_update():
+    """Возвращает текущую и последнюю версию; текущая определяется по git-тегу."""
+    current = _git_version() or 'неизвестна (рабочая копия без git-тега)'
+    try:
+        try:
+            release = json.loads(_request(API_URL).decode('utf-8'))
+        except Exception:
+            tags = json.loads(_request(TAGS_URL).decode('utf-8'))
+            release = tags[0] if tags else {}
+        latest = release.get('tag_name') or release.get('name')
+        if not latest:
+            return {'success': True, 'current_version': current, 'latest_version': None,
+                    'update_available': False, 'release_url': None, 'release_name': '',
+                    'message': 'В репозитории пока нет тегов релизов'}
+        current_tuple = _version_tuple(current)
+        latest_tuple = _version_tuple(latest)
+        return {'success': True, 'current_version': current, 'latest_version': latest,
+                'update_available': bool(latest_tuple and (not current_tuple or latest_tuple > current_tuple)),
+                'release_url': release.get('html_url') or f'https://github.com/{REPOSITORY}/tree/{latest}',
+                'release_name': release.get('name') or latest, 'message': None}
+    except (URLError, TimeoutError, ValueError, OSError) as exc:
+        return {'success': False, 'current_version': current, 'latest_version': None,
+                'update_available': False, 'message': str(exc)}
+
+
+def install_update():
+    """Загружает последний GitHub release поверх приложения; сохраняет пользовательские данные."""
+    try:
+        info = json.loads(_request(API_URL).decode('utf-8'))
+    except Exception:
+        info = {}
+    if not info.get('zipball_url'):
+        info = {'zipball_url': f'https://github.com/{REPOSITORY}/archive/refs/heads/main.zip', 'tag_name': 'main'}
+    archive_url = info.get('zipball_url')
+    version = info.get('tag_name')
+    if not archive_url or not version:
+        raise ValueError('В GitHub не найден архив последнего релиза')
+
+    root = Path(MAGICIOTM_ROOT).resolve()
+    with tempfile.TemporaryDirectory(prefix='magiciotm-update-') as temp:
+        archive_path = Path(temp) / 'release.zip'
+        archive_path.write_bytes(_request(archive_url))
+        with zipfile.ZipFile(archive_path) as archive:
+            members = archive.infolist()
+            top_levels = {Path(member.filename).parts[0] for member in members if member.filename}
+            if len(top_levels) != 1:
+                raise ValueError('Неверная структура архива релиза')
+            prefix = next(iter(top_levels)) + '/'
+            for member in members:
+                name = member.filename
+                if not name.startswith(prefix):
+                    continue
+                relative = Path(name[len(prefix):])
+                if not relative.parts:
+                    continue
+                target = (root / relative).resolve()
+                if target != root and root not in target.parents:
+                    raise ValueError('Архив содержит недопустимый путь')
+                if member.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(member) as source, target.open('wb') as destination:
+                        shutil.copyfileobj(source, destination)
+    return {'success': True, 'version': version, 'restart_required': True}

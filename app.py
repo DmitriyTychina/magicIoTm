@@ -48,6 +48,7 @@ from routes import (  # noqa: E402
     scenario_bp,
     devices_bp,
     sandbox_bp,
+    updates_bp,
 )
 
 # Статические маршруты (не /api)
@@ -69,6 +70,7 @@ app.register_blueprint(ota_bp, url_prefix='/api')
 app.register_blueprint(scenario_bp, url_prefix='/api')
 app.register_blueprint(devices_bp, url_prefix='/api')
 app.register_blueprint(sandbox_bp, url_prefix='/api')
+app.register_blueprint(updates_bp, url_prefix='/api')
 
 # ==================== Инициализация ====================
 
