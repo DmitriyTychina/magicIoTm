@@ -800,13 +800,15 @@
                 "esp32s2_4mb": 9036,
                 "esp8266_4mb": 3504,
                 "esp32c6_8mb": 2622,
-                "esp32c3m_4mb": 8784
+                "esp32c3m_4mb": 8784,
+                "esp32_4mb": 9148
             },
             "usedRAM": {
                 "esp32s2_4mb": 8,
                 "esp8266_4mb": 80,
                 "esp32c6_8mb": 0,
-                "esp32c3m_4mb": 0
+                "esp32c3m_4mb": 0,
+                "esp32_4mb": 8
             }
         }
     ],
@@ -817,13 +819,15 @@
                 "esp32s2_4mb": 12248,
                 "esp8266_4mb": 6228,
                 "esp32c6_8mb": 6226,
-                "esp32c3m_4mb": 12386
+                "esp32c3m_4mb": 12386,
+                "esp32_4mb": 12380
             },
             "usedRAM": {
                 "esp32s2_4mb": 32,
                 "esp8266_4mb": 180,
                 "esp32c6_8mb": 32,
-                "esp32c3m_4mb": 32
+                "esp32c3m_4mb": 32,
+                "esp32_4mb": 32
             }
         }
     ],
@@ -835,14 +839,16 @@
                 "esp8266_4mb": 708,
                 "bk7231n": "-",
                 "esp32c6_8mb": 1284,
-                "esp32c3m_4mb": 1254
+                "esp32c3m_4mb": 1254,
+                "esp32_4mb": 1240
             },
             "usedRAM": {
                 "esp32s2_4mb": 0,
                 "esp8266_4mb": 32,
                 "bk7231n": "-",
                 "esp32c6_8mb": 0,
-                "esp32c3m_4mb": 0
+                "esp32c3m_4mb": 0,
+                "esp32_4mb": 0
             }
         }
     ],

@@ -5310,12 +5310,35 @@ function pickMeasure(scope){
   startMeasure(scope, '');
 }
 
+// Количество модулей, которые будут обработаны для каждой области замера:
+//   all     — все совместимые с текущей платформой модули;
+//   profile — активные модули профиля;
+//   without — модули без числового размера (нет записи или ошибка сборки).
+function measureScopeCounts(){
+  const counts = {all:0, profile:0, without:0};
+  for(const mods of Object.values(configData?.modules || {})){
+    if(!Array.isArray(mods)) continue;
+    for(const m of mods){
+      const comp = moduleCompat[m.path];
+      if(comp && comp.compatible === false) continue;
+      counts.all++;
+      if(m.active) counts.profile++;
+      const sizeState = comp && comp.sizeState
+        ? comp.sizeState
+        : (comp && comp.size > 0 ? 'ok' : 'missing');
+      if(sizeState !== 'ok') counts.without++;
+    }
+  }
+  return counts;
+}
+
 function showMeasureScope(){
   const platSel = document.getElementById('platformSelect');
+  const counts = measureScopeCounts();
   const modes = [
-    {scope:'all', label:'Все модули', desc:'Измерить все модули для текущей платформы'},
-    {scope:'profile', label:'Модули профиля', desc:'Только активные модули из профиля'},
-    {scope:'without', label:'Без размера', desc:'Модули без информации о размере'}
+    {scope:'all', label:`Все модули (${counts.all})`, desc:'Измерить все модули для текущей платформы'},
+    {scope:'profile', label:`Модули профиля (${counts.profile})`, desc:'Только активные модули из профиля'},
+    {scope:'without', label:`Без размера (${counts.without})`, desc:'Модули без информации о размере'}
   ];
   document.getElementById('modalContent').innerHTML = `
     <h3>⚖️ Замер размера</h3>
