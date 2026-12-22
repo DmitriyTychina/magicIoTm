@@ -4761,6 +4761,7 @@ async function fetchAppVersion(){
 function formatAppVersion(version){
   if(!version) return '';
   const text = String(version).trim();
+  if(!/\d/.test(text)) return '';
   return /^v/i.test(text) ? text : `v${text}`;
 }
 

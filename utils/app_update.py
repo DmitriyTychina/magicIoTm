@@ -29,6 +29,15 @@ def _version_tuple(value):
     return tuple(int(p) for p in parts) if parts else ()
 
 
+def _latest_tag(tags):
+    """Выбирает тег с максимальной версией (теги без цифр игнорируются)."""
+    candidates = [tag for tag in (tags or [])
+                  if isinstance(tag, dict) and _version_tuple(tag.get('name'))]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda tag: _version_tuple(tag.get('name')))
+
+
 def _git_version():
     try:
         result = subprocess.run(['git', '-C', MAGICIOTM_ROOT, 'describe', '--tags', '--abbrev=0'],
@@ -78,7 +87,7 @@ def check_update():
             logger.info('GitHub: получен последний release %s', release.get('tag_name') or release.get('name') or 'без тега')
         except Exception:
             tags = json.loads(_request(TAGS_URL).decode('utf-8'))
-            release = tags[0] if tags else {}
+            release = _latest_tag(tags) or {}
             logger.info('GitHub: release не найден, использованы теги; последний тег: %s', release.get('name') or 'нет')
         latest = release.get('tag_name') or release.get('name')
         if not latest:
@@ -111,11 +120,15 @@ def install_update():
             tags = json.loads(_request(TAGS_URL).decode('utf-8'))
         except Exception:
             tags = []
-        if tags:
-            info = {'zipball_url': tags[0].get('zipball_url'), 'tag_name': tags[0].get('name')}
+        tag = _latest_tag(tags)
+        if tag:
+            # Код берём из актуальной ветки main, а версию — из последнего тега:
+            # архив устаревшего тега откатывал приложение к старой версии.
+            info = {'zipball_url': f'https://github.com/{REPOSITORY}/archive/refs/heads/main.zip',
+                    'tag_name': tag.get('name')}
     archive_url = info.get('zipball_url')
     version = info.get('tag_name')
-    if not archive_url or not version:
+    if not archive_url or not _version_tuple(version):
         raise ValueError('В GitHub не найден архив последнего релиза')
 
     root = Path(MAGICIOTM_ROOT).resolve()
