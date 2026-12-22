@@ -1,7 +1,7 @@
 "Обновления самого приложения."""
 import logging
 from flask import Blueprint, jsonify
-from utils.app_update import check_update, install_update
+from utils.app_update import check_update, install_update, schedule_restart
 bp = Blueprint('updates', __name__)
 logger = logging.getLogger(__name__)
 
@@ -16,3 +16,9 @@ def api_app_update_install():
     except Exception as exc:
         logger.exception('Не удалось обновить MagicIoTm')
         return jsonify({'success': False, 'error': str(exc)}), 500
+
+@bp.route('/app/restart', methods=['POST'])
+def api_app_restart():
+    if schedule_restart():
+        return jsonify({'success': True})
+    return jsonify({'success': False, 'error': 'Не удалось запустить перезапуск (restart.bat не найден)'}), 500

@@ -1,10 +1,12 @@
 """Проверка и установка обновлений MagicIoTm из GitHub."""
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 from urllib.error import URLError
@@ -34,6 +36,36 @@ def _git_version():
         return result.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def _restart_script_path():
+    """Путь к restart.bat рядом с приложением (для автоперезапуска после обновления)."""
+    candidates = [Path(MAGICIOTM_ROOT) / 'restart.bat',
+                  Path(__file__).resolve().parent.parent / 'restart.bat']
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def schedule_restart(delay=3):
+    """Перезапускает приложение через restart.bat с задержкой (чтобы успел уйти HTTP-ответ)."""
+    script = _restart_script_path()
+    if not script:
+        logger.warning('Автоперезапуск невозможен: restart.bat не найден рядом с приложением')
+        return False
+    if os.name != 'nt':
+        logger.warning('Автоперезапуск поддерживается только на Windows')
+        return False
+    creationflags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
+    # ping вместо timeout: timeout не работает без консоли (DETACHED_PROCESS).
+    cmd = f'ping -n {int(delay) + 2} 127.0.0.1 >nul & call "{script}"'
+    subprocess.Popen(['cmd', '/c', cmd], cwd=str(script.parent), creationflags=creationflags,
+                     close_fds=True)
+    logger.info('Перезапуск MagicIoTm запланирован (restart.bat через %s с)', delay)
+    # Страховка: если restart.bat/stop.bat не успели погасить процесс — завершаем себя.
+    threading.Timer(delay + 5, lambda: os._exit(0)).start()
+    return True
 
 
 def check_update():
@@ -75,7 +107,12 @@ def install_update():
     except Exception:
         info = {}
     if not info.get('zipball_url'):
-        info = {'zipball_url': f'https://github.com/{REPOSITORY}/archive/refs/heads/main.zip', 'tag_name': 'main'}
+        try:
+            tags = json.loads(_request(TAGS_URL).decode('utf-8'))
+        except Exception:
+            tags = []
+        if tags:
+            info = {'zipball_url': tags[0].get('zipball_url'), 'tag_name': tags[0].get('name')}
     archive_url = info.get('zipball_url')
     version = info.get('tag_name')
     if not archive_url or not version:

@@ -4813,6 +4813,25 @@ async function checkAppUpdate(opts){
     const result = await (await fetch('/api/app/update', {method:'POST'})).json();
     if(result.success){
       if(el){ el.classList.remove('update-available'); }
+      const restart = confirm(`Обновление до ${formatAppVersion(result.version)} установлено.\n\nПерезапустить приложение сейчас?`);
+      if(restart){
+        try{
+          const r = await (await fetch('/api/app/restart', {method:'POST'})).json();
+          if(r.success){
+            toast('Приложение перезапускается...');
+            const timer = setInterval(async ()=>{
+              try{
+                const info = await fetchAppVersion();
+                if(info && info.success){
+                  clearInterval(timer);
+                  location.reload();
+                }
+              }catch(_){ /* сервер ещё не поднялся */ }
+            }, 1500);
+            return;
+          }
+        }catch(_){ /* перезапуск не запустился */ }
+      }
       alert(`Обновление до ${formatAppVersion(result.version)} установлено. Перезапустите приложение.`);
     }else alert(`Не удалось обновить приложение: ${result.error || 'неизвестная ошибка'}`);
   }catch(error){
