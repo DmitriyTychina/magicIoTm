@@ -1,5 +1,4 @@
 """Проверка и установка обновлений MagicIoTm из GitHub."""
-import json
 import logging
 import os
 import re
@@ -15,8 +14,11 @@ from urllib.request import Request, urlopen
 from iotm_paths import MAGICIOTM_ROOT
 logger = logging.getLogger(__name__)
 REPOSITORY = 'DmitriyTychina/magicIoTm'
-API_URL = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
-TAGS_URL = f'https://api.github.com/repos/{REPOSITORY}/tags'
+# Проверка идёт через HTML-страницу релизов github.com, а не api.github.com:
+# у api.github.com без токена лимит 60 запросов в час на IP (403 при исчерпании),
+# а github.com/releases/latest не ограничен API-квотой. Страница отдаёт редирект
+# на последний релиз, тег берём из финального URL.
+RELEASES_URL = f'https://github.com/{REPOSITORY}/releases/latest'
 # GitHub API без токена разрешает 60 запросов в час: каждая загрузка страницы
 # не должна уходить на GitHub, иначе проверка быстро упирается в лимит (403)
 # и молча перестаёт работать. Ответ кэшируется на CHECK_CACHE_TTL секунд.
@@ -31,18 +33,28 @@ def _request(url):
         return response.read()
 
 
+def _latest_release_tag():
+    """Возвращает тег последнего релиза через редирект github.com/releases/latest.
+
+    Страница /releases/latest отдаёт 302 на /releases/tag/<tag>; urlopen следует
+    редиректу, поэтому тег берём из финального URL. При отсутствии релизов GitHub
+    возвращает 404 — тогда None. Не тратит лимит api.github.com.
+    """
+    req = Request(RELEASES_URL, headers={'User-Agent': 'MagicIoTm-updater'})
+    try:
+        with urlopen(req, timeout=12) as response:
+            final_url = response.geturl()
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    match = re.search(r'/releases/tag/(.+)$', final_url)
+    return match.group(1) if match else None
+
+
 def _version_tuple(value):
     parts = re.findall(r'\d+', str(value or ''))
     return tuple(int(p) for p in parts) if parts else ()
-
-
-def _latest_tag(tags):
-    """Выбирает тег с максимальной версией (теги без цифр игнорируются)."""
-    candidates = [tag for tag in (tags or [])
-                  if isinstance(tag, dict) and _version_tuple(tag.get('name'))]
-    if not candidates:
-        return None
-    return max(candidates, key=lambda tag: _version_tuple(tag.get('name')))
 
 
 def _git_version():
@@ -101,36 +113,27 @@ def check_update(force=False):
         return dict(cached, current_version=current)
     logger.info('Проверка версии MagicIoTm: текущая=%s, репозиторий=https://github.com/%s', current, REPOSITORY)
     try:
-        try:
-            release = json.loads(_request(API_URL).decode('utf-8'))
-            logger.info('GitHub: получен последний release %s', release.get('tag_name') or release.get('name') or 'без тега')
-        except Exception:
-            tags = json.loads(_request(TAGS_URL).decode('utf-8'))
-            release = _latest_tag(tags) or {}
-            logger.info('GitHub: release не найден, использованы теги; последний тег: %s', release.get('name') or 'нет')
-        latest = release.get('tag_name') or release.get('name')
+        latest = _latest_release_tag()
         if not latest:
             logger.info('Проверка версии MagicIoTm: тегов релизов в репозитории пока нет')
             return {'success': True, 'current_version': current, 'latest_version': None,
                     'update_available': False, 'release_url': None, 'release_name': '',
                     'message': 'В репозитории пока нет тегов релизов'}
+        logger.info('GitHub: последний релиз %s', latest)
         current_tuple = _version_tuple(current)
         latest_tuple = _version_tuple(latest)
         update_available = bool(latest_tuple and (not current_tuple or latest_tuple > current_tuple))
         logger.info('Проверка версии MagicIoTm: текущая=%s, последняя=%s, доступно_обновление=%s', current, latest, update_available)
         result = {'success': True, 'current_version': current, 'latest_version': latest,
                   'update_available': update_available,
-                  'release_url': release.get('html_url') or f'https://github.com/{REPOSITORY}/tree/{latest}',
-                  'release_name': release.get('name') or latest, 'message': None}
+                  'release_url': f'https://github.com/{REPOSITORY}/releases/tag/{latest}',
+                  'release_name': latest, 'message': None}
         with _cache_lock:
             _check_cache['data'] = result
             _check_cache['at'] = time.time()
         return result
     except (URLError, TimeoutError, ValueError, OSError) as exc:
         message = str(exc)
-        if isinstance(exc, HTTPError) and exc.code in (403, 429):
-            message = (f'GitHub API вернул {exc.code} (превышен лимит запросов 60/час '
-                       'без токена), повторите позже')
         logger.warning('Проверка версии MagicIoTm на GitHub не удалась: %s', message)
         return {'success': False, 'current_version': current, 'latest_version': None,
                 'update_available': False, 'message': message}
@@ -138,25 +141,13 @@ def check_update(force=False):
 
 def install_update():
     """Загружает последний GitHub release поверх приложения; сохраняет пользовательские данные."""
-    try:
-        info = json.loads(_request(API_URL).decode('utf-8'))
-    except Exception:
-        info = {}
-    if not info.get('zipball_url'):
-        try:
-            tags = json.loads(_request(TAGS_URL).decode('utf-8'))
-        except Exception:
-            tags = []
-        tag = _latest_tag(tags)
-        if tag:
-            # Код берём из актуальной ветки main, а версию — из последнего тега:
-            # архив устаревшего тега откатывал приложение к старой версии.
-            info = {'zipball_url': f'https://github.com/{REPOSITORY}/archive/refs/heads/main.zip',
-                    'tag_name': tag.get('name')}
-    archive_url = info.get('zipball_url')
-    version = info.get('tag_name')
-    if not archive_url or not _version_tuple(version):
+    # Код берём из актуальной ветки main, а версию — из последнего тега релиза:
+    # архив устаревшего тега откатывал приложение к старой версии.
+    tag = _latest_release_tag()
+    if not tag or not _version_tuple(tag):
         raise ValueError('В GitHub не найден архив последнего релиза')
+    archive_url = f'https://github.com/{REPOSITORY}/archive/refs/heads/main.zip'
+    version = tag
     logger.info('Установка обновления MagicIoTm %s: архив %s', version, archive_url)
 
     root = Path(MAGICIOTM_ROOT).resolve()
