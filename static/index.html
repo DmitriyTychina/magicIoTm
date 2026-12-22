@@ -4753,8 +4753,8 @@ async function startOta(){
 }
 
 // ==================== Проверка обновлений MagicIoTm и esptool ====================
-async function fetchAppVersion(){
-  const response = await fetch('/api/app/update');
+async function fetchAppVersion(force){
+  const response = await fetch('/api/app/update' + (force ? '?force=1' : ''));
   return response.json();
 }
 
@@ -4763,6 +4763,12 @@ function formatAppVersion(version){
   const text = String(version).trim();
   if(!/\d/.test(text)) return '';
   return /^v/i.test(text) ? text : `v${text}`;
+}
+
+// Версия для текста сообщений: если в версии нет цифр (например, «main»),
+// показываем её как есть, чтобы сообщение не оставалось с пустым местом.
+function appVersionText(version){
+  return formatAppVersion(version) || (version ? String(version).trim() : 'новую версию');
 }
 
 async function loadAppVersion(){
@@ -4783,13 +4789,13 @@ async function checkAppUpdate(opts){
     el.textContent = 'Проверка...';
   }
   try{
-    const info = await fetchAppVersion();
+    const info = await fetchAppVersion(manual);
     if(el){
       el.classList.remove('checking');
       el.textContent = formatAppVersion(info.current_version) || initialText || 'v?';
     }
     if(!info.success){
-      if(manual) toast('Не удалось проверить обновление: ' + (info.message || 'нет связи с сервером'), 'error');
+      toast('Не удалось проверить обновление: ' + (info.message || 'нет связи с сервером'), manual ? 'error' : 'warning');
       return;
     }
     if(info.latest_version && el){
@@ -4814,7 +4820,10 @@ async function checkAppUpdate(opts){
     const result = await (await fetch('/api/app/update', {method:'POST'})).json();
     if(result.success){
       if(el){ el.classList.remove('update-available'); }
-      const restart = confirm(`Обновление до ${formatAppVersion(result.version)} установлено.\n\nПерезапустить приложение сейчас?`);
+      const filesCount = Array.isArray(result.files) ? result.files.length : 0;
+      const doneText = `Обновление до ${appVersionText(result.version)} установлено`
+        + (filesCount ? ` (обновлено файлов: ${filesCount})` : '') + '.';
+      const restart = confirm(`${doneText}\n\nПерезапустить приложение сейчас?`);
       if(restart){
         try{
           const r = await (await fetch('/api/app/restart', {method:'POST'})).json();
@@ -4833,12 +4842,11 @@ async function checkAppUpdate(opts){
           }
         }catch(_){ /* перезапуск не запустился */ }
       }
-      alert(`Обновление до ${formatAppVersion(result.version)} установлено. Перезапустите приложение.`);
+      alert(`${doneText} Перезапустите приложение.`);
     }else alert(`Не удалось обновить приложение: ${result.error || 'неизвестная ошибка'}`);
   }catch(error){
     if(el){ el.classList.remove('checking'); el.textContent = initialText || 'v?'; }
-    if(manual) toast('Не удалось проверить обновление: ' + (error.message || 'ошибка сети'), 'error');
-    else console.warn('Проверка обновлений MagicIoTm не удалась:', error);
+    toast('Не удалось проверить обновление: ' + (error.message || 'ошибка сети'), manual ? 'error' : 'warning');
   }
 }
 
