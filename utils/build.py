@@ -136,45 +136,65 @@ def event_stream(done_hook=None):
     done_hook(sizes) -> dict: необязательный колбэк, результат которого
     подмешивается в событие 'done' (используется для отчёта о проверке
     размеров после компиляции — см. core.config.build_size_check).
+
+    События собираются под блокировкой _state["cond"], а отдаются (yield)
+    уже вне её. Иначе блокировка удерживается на время сетевой записи, и
+    воркер сборки встаёт на добавлении строк — при перезагрузке страницы
+    (когда сервер разом отдаёт весь накопленный лог) это приводит к
+    взаимной блокировке и «зависанию» страницы.
     """
     idx = 0
     emitted_step = {}   # step_id -> уже отправленный status
     done_sent = False
     while True:
+        events = []
+        finished = False
+        done_data = None
+        error_data = None
         with _state["cond"]:
             # Новые строки лога
             while idx < len(_state["lines"]):
-                yield _sse("log", {"text": _state["lines"][idx]})
+                events.append(_sse("log", {"text": _state["lines"][idx]}))
                 idx += 1
             # Изменения статусов шагов
             for s in _state["steps"]:
                 status = s["status"]
                 if status != "pending" and emitted_step.get(s["id"]) != status:
                     emitted_step[s["id"]] = status
-                    yield _sse("step", {"id": s["id"], "label": s["label"], "status": status})
+                    events.append(_sse("step", {"id": s["id"], "label": s["label"], "status": status}))
             finished = not _state["running"]
             if finished and not done_sent:
                 done_sent = True
                 if _state["success"]:
                     done_data = {"sizes": _state["sizes"]}
-                    if done_hook:
-                        try:
-                            extra = done_hook(_state["sizes"])
-                            if isinstance(extra, dict):
-                                done_data.update(extra)
-                        except Exception:  # noqa: BLE001 — отчёт не должен ломать сборку
-                            pass
-                    yield _sse("done", done_data)
                 else:
-                    yield _sse("error", {
+                    error_data = {
                         "step": _state["error_step"],
                         "error": _state["error"],
                         "label": _step_label(_state["error_step"]),
-                    })
-                yield _sse("finish", {})
-            if finished:
-                break
-            _state["cond"].wait(timeout=1.0)
+                    }
+            # Если новых событий нет и сборка ещё идёт — ждём обновления.
+            # Таймаут нужен, чтобы периодически перепроверять флаг завершения.
+            if not finished and not events:
+                _state["cond"].wait(timeout=1.0)
+        # Отдача событий — вне блокировки.
+        for ev in events:
+            yield ev
+        if done_data is not None:
+            if done_hook:
+                try:
+                    extra = done_hook(done_data["sizes"])
+                    if isinstance(extra, dict):
+                        done_data.update(extra)
+                except Exception:  # noqa: BLE001 — отчёт не должен ломать сборку
+                    pass
+            yield _sse("done", done_data)
+        if error_data is not None:
+            yield _sse("error", error_data)
+        if done_data is not None or error_data is not None:
+            yield _sse("finish", {})
+        if finished:
+            break
 
 
 def _step_label(step_id):

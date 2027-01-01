@@ -154,33 +154,51 @@ def start(cfg):
 
 
 def event_stream():
-    """Генератор SSE-событий прошивки: log, step, done/error, finish."""
+    """Генератор SSE-событий прошивки: log, step, done/error, finish.
+
+    События собираются под блокировкой _state["cond"], а отдаются (yield)
+    уже вне её: yield при удержанной блокировке подвешивает воркер прошивки,
+    если SSE-клиент медленно читает поток.
+    """
     idx = 0
     emitted_step = {}
     done_sent = False
     while True:
+        events = []
+        finished = False
+        done = False
+        error_data = None
         with _state["cond"]:
             while idx < len(_state["lines"]):
-                yield _sse("log", {"text": _state["lines"][idx]})
+                events.append(_sse("log", {"text": _state["lines"][idx]}))
                 idx += 1
             for s in _state["steps"]:
                 status = s["status"]
                 if status != "pending" and emitted_step.get(s["id"]) != status:
                     emitted_step[s["id"]] = status
-                    yield _sse("step", {"id": s["id"], "label": s["label"], "status": status})
+                    events.append(_sse("step", {"id": s["id"], "label": s["label"], "status": status}))
             finished = not _state["running"]
             if finished and not done_sent:
                 done_sent = True
                 if _state["success"]:
-                    yield _sse("done", {})
+                    done = True
                 else:
-                    yield _sse("error", {"step": _state["error_step"],
-                                         "error": _state["error"],
-                                         "label": _state["mode"]})
-                yield _sse("finish", {})
-            if finished:
-                break
-            _state["cond"].wait(timeout=1.0)
+                    error_data = {"step": _state["error_step"],
+                                  "error": _state["error"],
+                                  "label": _state["mode"]}
+            if not finished and not events:
+                _state["cond"].wait(timeout=1.0)
+        # Отдача событий — вне блокировки.
+        for ev in events:
+            yield ev
+        if done:
+            yield _sse("done", {})
+        if error_data is not None:
+            yield _sse("error", error_data)
+        if done or error_data is not None:
+            yield _sse("finish", {})
+        if finished:
+            break
 
 
 def _sse(event, data):

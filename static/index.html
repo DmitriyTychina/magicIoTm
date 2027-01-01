@@ -4126,6 +4126,7 @@ function openBuildModal(){
   document.getElementById('buildSteps').innerHTML = BUILD_STEPS.map(s=>
     `<div class="build-step pending" id="bst_${s.id}"><span class="bs-badge"></span><span class="bs-name">${s.name}</span></div>`
   ).join('');
+  buildLogBuf = '';
   document.getElementById('buildLog').textContent = '';
   document.getElementById('buildSizes').style.display = 'none';
   document.getElementById('buildSizes').innerHTML = '';
@@ -4153,9 +4154,29 @@ function setBuildStep(id, status){
   el.className = 'build-step ' + status;
 }
 
+// Буфер лога сборки. При перезагрузке страницы сервер отдаёт весь накопленный
+// лог сразу (пакетом из тысяч строк). Если добавлять каждую строку через
+// el.textContent += ..., получается O(n²) и страница зависает. Поэтому копим
+// строки в буфере и вставляем их в DOM не чаще одного раза за кадр.
+let buildLogBuf = '';
+let buildLogFlushScheduled = false;
+
 function appendBuildLog(text){
+  buildLogBuf += text + '\n';
+  if(buildLogFlushScheduled) return;
+  buildLogFlushScheduled = true;
+  requestAnimationFrame(flushBuildLog);
+}
+
+function flushBuildLog(){
+  buildLogFlushScheduled = false;
   const el = document.getElementById('buildLog');
-  el.textContent += text + '\n';
+  if(!el){ buildLogBuf = ''; return; }
+  if(buildLogBuf){
+    // appendChild текстового узла — O(1), в отличие от перезаписи всего textContent.
+    el.appendChild(document.createTextNode(buildLogBuf));
+    buildLogBuf = '';
+  }
   el.scrollTop = el.scrollHeight;
 }
 
@@ -4335,6 +4356,7 @@ function setUploadStep(id, status){
 
 function openUploadModal(mode, port){
   document.getElementById('uploadSteps').innerHTML = '';
+  uploadLogBuf = '';
   document.getElementById('uploadLog').textContent = '';
   document.getElementById('uploadError').style.display = 'none';
   document.getElementById('uploadSuccessMsg').style.display = 'none';
@@ -4359,13 +4381,35 @@ function uploadFinish(){
   btn.title = 'Закрыть';
 }
 
+// Буфер лога прошивки (см. комментарий у buildLogBuf): копим строки и
+// вставляем их в DOM не чаще одного раза за кадр, чтобы не зависеть от
+// перезаписи всего textContent при большом накопленном логе.
+let uploadLogBuf = '';
+let uploadLogFlushScheduled = false;
+
+function appendUploadLog(text){
+  uploadLogBuf += (text||'') + '\n';
+  if(uploadLogFlushScheduled) return;
+  uploadLogFlushScheduled = true;
+  requestAnimationFrame(flushUploadLog);
+}
+
+function flushUploadLog(){
+  uploadLogFlushScheduled = false;
+  const el = document.getElementById('uploadLog');
+  if(!el){ uploadLogBuf = ''; return; }
+  if(uploadLogBuf){
+    el.appendChild(document.createTextNode(uploadLogBuf));
+    uploadLogBuf = '';
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
 function startUploadStream(){
   uploadStream = new EventSource('/api/upload/stream');
   uploadStream.addEventListener('log', e => {
     const d = JSON.parse(e.data);
-    const log = document.getElementById('uploadLog');
-    log.textContent += (d.text||'') + '\n';
-    log.scrollTop = log.scrollHeight;
+    appendUploadLog(d.text);
   });
   uploadStream.addEventListener('step', e => {
     const d = JSON.parse(e.data);
@@ -4560,6 +4604,7 @@ function setOtaStep(id, status){
 
 function openOtaModal(deviceLabel){
   document.getElementById('otaSteps').innerHTML = '';
+  otaLogBuf = '';
   document.getElementById('otaLog').textContent = '';
   document.getElementById('otaError').style.display = 'none';
   document.getElementById('otaSuccessMsg').style.display = 'none';
@@ -4615,13 +4660,34 @@ function otaFinish(){
   clearModalProc();
 }
 
+// Буфер лога OTA (см. комментарий у buildLogBuf): копим строки и вставляем
+// их в DOM не чаще одного раза за кадр.
+let otaLogBuf = '';
+let otaLogFlushScheduled = false;
+
+function appendOtaLog(text){
+  otaLogBuf += (text||'') + '\n';
+  if(otaLogFlushScheduled) return;
+  otaLogFlushScheduled = true;
+  requestAnimationFrame(flushOtaLog);
+}
+
+function flushOtaLog(){
+  otaLogFlushScheduled = false;
+  const el = document.getElementById('otaLog');
+  if(!el){ otaLogBuf = ''; return; }
+  if(otaLogBuf){
+    el.appendChild(document.createTextNode(otaLogBuf));
+    otaLogBuf = '';
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
 function startOtaStream(){
   otaStream = new EventSource('/api/ota/stream');
   otaStream.addEventListener('log', e => {
     const d = JSON.parse(e.data);
-    const log = document.getElementById('otaLog');
-    log.textContent += (d.text||'') + '\n';
-    log.scrollTop = log.scrollHeight;
+    appendOtaLog(d.text);
   });
   otaStream.addEventListener('step', e => {
     const d = JSON.parse(e.data);

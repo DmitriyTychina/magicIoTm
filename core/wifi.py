@@ -989,7 +989,7 @@ def scan_once(force=False):
         # «скан не работает»: общее число сетей показывает, что эфир виден
         logger.info(f"WiFi-скан: AP-сетей iotm* не найдено "
                     f"(в эфире всего сетей: {len(nets)}"
-                    + (f", например: {', '.join(n['ssid'] for n in nets[:4])}"
+                    + (f": {', '.join(n['ssid'] for n in nets[:4])}"
                        if nets else " — эфир пуст или скан не удался") + ")")
     return iotm
 
