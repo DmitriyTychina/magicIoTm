@@ -451,13 +451,24 @@
             "total_fs": 1536000
         }
     ],
-    "bk7231n": {
-        "baseline_flash": 822232,
-        "baseline_ram": 96364,
-        "total_flash": 1083136,
-        "total_ram": 262144,
-        "total_fs": 151552
-    },
+    "bk7231n": [
+        {
+            "baseline_flash": 822232,
+            "baseline_ram": 96364,
+            "total_flash": 1083136,
+            "total_ram": 262144,
+            "total_fs": 151552
+        },
+        {
+            "FIRMWARE_VERSION": "500",
+            "datetime": "01.01.2027 21:21:25",
+            "baseline_flash": 821120,
+            "baseline_ram": 96868,
+            "total_flash": 1083136,
+            "total_ram": 262144,
+            "total_fs": 151552
+        }
+    ],
     "esp32_16mb": [
         {
             "baseline_flash": 1078401,
