@@ -4768,7 +4768,7 @@ function formatAppVersion(version){
 // Версия для текста сообщений: если в версии нет цифр (например, «main»),
 // показываем её как есть, чтобы сообщение не оставалось с пустым местом.
 function appVersionText(version){
-  return formatAppVersion(version) || (version ? String(version).trim() : 'новую версию');
+  return formatAppVersion(version) || (version ? String(version).trim() : 'новой версии');
 }
 
 async function loadAppVersion(){
@@ -4813,7 +4813,7 @@ async function checkAppUpdate(opts){
     if(el) el.classList.add('update-available');
     const accepted = confirm(`Доступна новая версия MagicIoTm: ${formatAppVersion(info.latest_version)} (установлена: ${formatAppVersion(info.current_version) || 'неизвестна'}).\n\nУстановить обновление сейчас?`);
     if(!accepted){
-      if(info.release_url && confirm('Открыть страницу релиза на GitHub?')) window.open(info.release_url, '_blank', 'noopener');
+      if(info.repository_url && confirm('Открыть репозиторий на GitHub?')) window.open(info.repository_url, '_blank', 'noopener');
       return;
     }
     toast('Установка обновления...');

@@ -14,14 +14,14 @@ from urllib.request import Request, urlopen
 from iotm_paths import MAGICIOTM_ROOT
 logger = logging.getLogger(__name__)
 REPOSITORY = 'DmitriyTychina/magicIoTm'
-# Проверка идёт через HTML-страницу релизов github.com, а не api.github.com:
-# у api.github.com без токена лимит 60 запросов в час на IP (403 при исчерпании),
-# а github.com/releases/latest не ограничен API-квотой. Страница отдаёт редирект
-# на последний релиз, тег берём из финального URL.
-RELEASES_URL = f'https://github.com/{REPOSITORY}/releases/latest'
-# GitHub API без токена разрешает 60 запросов в час: каждая загрузка страницы
-# не должна уходить на GitHub, иначе проверка быстро упирается в лимит (403)
-# и молча перестаёт работать. Ответ кэшируется на CHECK_CACHE_TTL секунд.
+# Версия приложения хранится в файле VERSION в корне репозитория; теги и релизы
+# GitHub не используются. Последняя версия берётся из этого же файла в ветке main
+# (raw.githubusercontent.com не ограничен квотой api.github.com).
+VERSION_FILE = 'VERSION'
+RAW_VERSION_URL = f'https://raw.githubusercontent.com/{REPOSITORY}/main/{VERSION_FILE}'
+REPOSITORY_URL = f'https://github.com/{REPOSITORY}'
+# Проверка не должна каждый раз ходить на GitHub, иначе страница быстро упирается
+# в лимиты и молча перестаёт работать. Ответ кэшируется на CHECK_CACHE_TTL секунд.
 CHECK_CACHE_TTL = 1800
 _cache_lock = threading.Lock()
 _check_cache = {'at': 0.0, 'data': None}
@@ -33,37 +33,31 @@ def _request(url):
         return response.read()
 
 
-def _latest_release_tag():
-    """Возвращает тег последнего релиза через редирект github.com/releases/latest.
-
-    Страница /releases/latest отдаёт 302 на /releases/tag/<tag>; urlopen следует
-    редиректу, поэтому тег берём из финального URL. При отсутствии релизов GitHub
-    возвращает 404 — тогда None. Не тратит лимит api.github.com.
-    """
-    req = Request(RELEASES_URL, headers={'User-Agent': 'MagicIoTm-updater'})
-    try:
-        with urlopen(req, timeout=12) as response:
-            final_url = response.geturl()
-    except HTTPError as exc:
-        if exc.code == 404:
-            return None
-        raise
-    match = re.search(r'/releases/tag/(.+)$', final_url)
-    return match.group(1) if match else None
-
-
 def _version_tuple(value):
     parts = re.findall(r'\d+', str(value or ''))
     return tuple(int(p) for p in parts) if parts else ()
 
 
-def _git_version():
+def read_local_version():
+    """Текущая версия приложения из файла VERSION рядом с приложением (None, если нет)."""
+    path = Path(MAGICIOTM_ROOT) / VERSION_FILE
     try:
-        result = subprocess.run(['git', '-C', MAGICIOTM_ROOT, 'describe', '--tags', '--abbrev=0'],
-                                capture_output=True, text=True, timeout=5, check=True)
-        return result.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+        version = path.read_text(encoding='utf-8').strip()
+    except OSError:
         return None
+    return version or None
+
+
+def _latest_remote_version():
+    """Версия из файла VERSION в ветке main репозитория (None, если файла/сети нет)."""
+    try:
+        text = _request(RAW_VERSION_URL).decode('utf-8', errors='replace')
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    version = text.strip()
+    return version or None
 
 
 def _restart_script_path():
@@ -99,35 +93,37 @@ def schedule_restart(delay=3):
 
 
 def check_update(force=False):
-    """Возвращает текущую и последнюю версию; текущая определяется по git-тегу.
+    """Возвращает текущую и последнюю версию; обе берутся из файла VERSION.
+
+    Текущая — из локального файла VERSION, последняя — из файла VERSION в ветке
+    main репозитория.
 
     force=True — принудительная проверка на GitHub (кнопка в панели), иначе
     используется кэш не старше CHECK_CACHE_TTL секунд.
     """
-    current = _git_version() or 'неизвестна (рабочая копия без git-тега)'
+    current = read_local_version() or 'неизвестна (нет файла VERSION)'
     with _cache_lock:
         cached = _check_cache['data']
         cached_age = time.time() - _check_cache['at']
     if cached and not force and cached_age < CHECK_CACHE_TTL:
         logger.info('Проверка версии MagicIoTm: результат из кэша (%s с назад)', int(cached_age))
         return dict(cached, current_version=current)
-    logger.info('Проверка версии MagicIoTm: текущая=%s, репозиторий=https://github.com/%s', current, REPOSITORY)
+    logger.info('Проверка версии MagicIoTm: текущая=%s, репозиторий=%s', current, REPOSITORY_URL)
     try:
-        latest = _latest_release_tag()
+        latest = _latest_remote_version()
         if not latest:
-            logger.info('Проверка версии MagicIoTm: тегов релизов в репозитории пока нет')
+            logger.info('Проверка версии MagicIoTm: файл %s в репозитории не найден', VERSION_FILE)
             return {'success': True, 'current_version': current, 'latest_version': None,
-                    'update_available': False, 'release_url': None, 'release_name': '',
-                    'message': 'В репозитории пока нет тегов релизов'}
-        logger.info('GitHub: последний релиз %s', latest)
+                    'update_available': False, 'repository_url': REPOSITORY_URL,
+                    'message': f'В репозитории нет файла {VERSION_FILE}'}
+        logger.info('GitHub: последняя версия %s', latest)
         current_tuple = _version_tuple(current)
         latest_tuple = _version_tuple(latest)
         update_available = bool(latest_tuple and (not current_tuple or latest_tuple > current_tuple))
         logger.info('Проверка версии MagicIoTm: текущая=%s, последняя=%s, доступно_обновление=%s', current, latest, update_available)
         result = {'success': True, 'current_version': current, 'latest_version': latest,
                   'update_available': update_available,
-                  'release_url': f'https://github.com/{REPOSITORY}/releases/tag/{latest}',
-                  'release_name': latest, 'message': None}
+                  'repository_url': REPOSITORY_URL, 'message': None}
         with _cache_lock:
             _check_cache['data'] = result
             _check_cache['at'] = time.time()
@@ -140,15 +136,9 @@ def check_update(force=False):
 
 
 def install_update():
-    """Загружает последний GitHub release поверх приложения; сохраняет пользовательские данные."""
-    # Код берём из актуальной ветки main, а версию — из последнего тега релиза:
-    # архив устаревшего тега откатывал приложение к старой версии.
-    tag = _latest_release_tag()
-    if not tag or not _version_tuple(tag):
-        raise ValueError('В GitHub не найден архив последнего релиза')
+    """Загружает актуальную ветку main поверх приложения; сохраняет пользовательские данные."""
     archive_url = f'https://github.com/{REPOSITORY}/archive/refs/heads/main.zip'
-    version = tag
-    logger.info('Установка обновления MagicIoTm %s: архив %s', version, archive_url)
+    logger.info('Установка обновления MagicIoTm: архив %s', archive_url)
 
     root = Path(MAGICIOTM_ROOT).resolve()
     with tempfile.TemporaryDirectory(prefix='magiciotm-update-') as temp:
@@ -160,6 +150,11 @@ def install_update():
             if len(top_levels) != 1:
                 raise ValueError('Неверная структура архива релиза')
             prefix = next(iter(top_levels)) + '/'
+            # Версия обновления — из файла VERSION в самом архиве.
+            version = None
+            version_member = f'{prefix}{VERSION_FILE}'
+            if version_member in {m.filename for m in members}:
+                version = archive.read(version_member).decode('utf-8', errors='replace').strip() or None
             updated = []
             for member in members:
                 name = member.filename

@@ -8,11 +8,20 @@ IoT-устройств (**ESP8266 / ESP32** и совместимых платф
 
 ## Возможности
 
-- **Версифицирование и обновления**: при открытии панель проверяет последний релиз GitHub-репозитория `DmitriyTychina/magicIoTm` (тег релиза; если релизов пока нет — последний тег), сравнивает его с текущим git-тегом и спрашивает пользователя о загрузке обновления. Без согласия файлы не изменяются; проекты, устройства и локальные секреты остаются на месте. После установки можно перезапустить приложение автоматически (подтверждается в UI через `restart.bat`;
-ход перезапуска пишется в `magicIoTm.log`, окно `restart.bat` закрывается само). Каждый обновлённый
-файл логируется (`Обновление: обновлён <путь>`), а результат проверки версии кэшируется на 30 минут,
-чтобы частые загрузки страницы не выбирали лимит GitHub API (60 запросов/час); проверка по кнопке
-всегда принудительная (`?force=1`). Для определения версии создайте и отправьте git-тег (например, `v1.0.0`: `git tag v1.0.0 && git push origin v1.0.0`); GitHub Releases и теги репозитория используются при проверке.
+- **Версифицирование и обновления**: версия приложения хранится в файле `VERSION`
+  в корне репозитория (теги и релизы GitHub не используются). При открытии панель
+  читает файл `VERSION` из ветки `main` репозитория `DmitriyTychina/magicIoTm`,
+  сравнивает с локальным и спрашивает пользователя о загрузке обновления (код
+  берётся из архива `main`, версия — из `VERSION` внутри архива). Без согласия
+  файлы не изменяются; проекты, устройства и локальные секреты остаются на месте.
+  После установки можно перезапустить приложение автоматически (подтверждается в UI
+  через `restart.bat`;
+  ход перезапуска пишется в `magicIoTm.log`, окно `restart.bat` закрывается само).
+  Каждый обновлённый
+  файл логируется (`Обновление: обновлён <путь>`), а результат проверки версии
+  кэшируется на 30 минут, чтобы частые загрузки страницы не выбирали лимиты GitHub;
+  проверка по кнопке всегда принудительная (`?force=1`). Чтобы выпустить обновление,
+  поменяйте номер в `VERSION` и закоммитьте в `main`.
 - **Управление проектами**: категории и проекты — создание/удаление/переименование/
   копирование/перенос. Защищённый проект PlatformIO работает напрямую с корневым
   `myProfile.json` (его нельзя переименовать, перенести или удалить). Автобэкап
@@ -105,17 +114,21 @@ HEAD) и `about.moduleVersion` каждого модуля в источнике
 ```
 magiciotm/
 ├── app.py                  # Точка входа: Flask, CORS, регистрация Blueprint'ов, init()
+├── VERSION                 # Версия приложения (используется при проверке обновлений)
 ├── iotm_paths.py           # MAGICIOTM_ROOT, IOTM_SOURCE_ROOT, IOTM_ROOT (песочница)
 ├── state/globals.py        # Глобальное состояние (проект, кэши, устройства, блокировки)
 ├── core/                   # Бизнес-логика
 │   ├── config.py           # Платформы, modinfo, размеры FLASH/RAM/FS, совместимость
 │   ├── devices.py          # Multicast, пинг, статусы, папки устройств, сканирование сети
+│   ├── devices_header.py   # Константы и общие заголовки устройств
+│   ├── wifi.py             # WiFi-антенна: поиск AP-сетей модулей (iotm*) в эфире
 │   ├── builder.py          # Сборка (обёртка над utils/build.py)
 │   ├── measurer.py         # Замер размеров (обёртка над utils/measure_run.py)
 │   ├── flasher.py          # USB-прошивка / esptool (обёртка)
 │   └── ota.py              # OTA-прошивка (обёртка над utils/ota.py)
-├── routes/                 # Flask Blueprint'ы (12): projects, config, modules, build,
-│                           #   measure, platforms, tools, validation, upload, ota, scenario, devices
+├── routes/                 # Flask Blueprint'ы (14): projects, config, modules, build,
+│                           #   measure, platforms, tools, validation, upload, ota, scenario,
+│                           #   devices, sandbox, updates
 ├── utils/                  # Реализация
 │   ├── projects.py         # Категории/проекты, валидация, история, бэкапы
 │   ├── build.py            # Сборка через PlatformIO (subprocess), парсинг размеров
@@ -124,6 +137,10 @@ magiciotm/
 │   ├── ota.py              # OTA: локальный HTTP-сервер .bin, шаги, копирование data_svelte
 │   ├── flash.py            # USB-прошивка через pio upload / uploadfs
 │   ├── esptool_tools.py    # Проверка/установка/обновление esptool
+│   ├── platformio_tools.py # Проверка/установка/обновление PlatformIO
+│   ├── sandbox.py          # Рабочая копия IoTManager, проверка и синхронизация версий
+│   ├── mod_sizes.py        # Хранилище размеров модулей (история по версиям)
+│   ├── app_update.py       # Проверка/установка обновлений панели (VERSION)
 │   └── ws_client.py        # WebSocket/HTTP-клиент к устройствам (RAM/FS, запись)
 ├── measure_size/           # Замер размеров модулей (своя копия, независимая от IoTManager)
 │   ├── measure.py          # Скрипт замера (работает в песочнице IOTM_ROOT, см. utils/sandbox.py)
@@ -160,6 +177,16 @@ stop.bat       # остановка
 
 ## Документация
 
-Документация проекта прошивки (архитектура, API, FSM) живёт в репозитории IoTManager
-(каталог `docs/`): справочник API `docs/reference/magiciotm-api.md`, руководство
-`docs/guides/use-magiciotm.md`, FSM `docs/reference/device-status-fsm.md`.
+Документация панели живёт в этом репозитории (каталог `docs/`, индекс —
+[`docs/README.md`](docs/README.md)):
+
+- [`docs/architecture.md`](docs/architecture.md) — устройство панели, песочница, устройства, сборка;
+- [`docs/guides/build-and-run.md`](docs/guides/build-and-run.md) — запуск и рабочий цикл;
+- [`docs/guides/use-magiciotm.md`](docs/guides/use-magiciotm.md) — руководство пользователя;
+- [`docs/reference/magiciotm-api.md`](docs/reference/magiciotm-api.md) — справочник API;
+- [`docs/reference/device-status-fsm.md`](docs/reference/device-status-fsm.md) — конечный автомат статусов;
+- [`docs/reference/data-formats.md`](docs/reference/data-formats.md) — форматы данных панели;
+- [`docs/decisions/`](docs/decisions/) — архитектурные решения (ADR).
+
+Документация по самой прошивке IoTManager (её архитектура, модули, платформы,
+варианты веб-сервера) — в репозитории IoTManager, каталог `docs/`.
