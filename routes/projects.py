@@ -332,6 +332,38 @@ def api_import_root():
     return jsonify({"success": True, "config": base})
 
 
+# ==================== Экспорт настроек в исходный IoTManager ====================
+
+@bp.route('/platformio/source-path', methods=['GET'])
+def api_platformio_source_path():
+    """Путь к myProfile.json исходного IoTManager (для предупреждения в UI)."""
+    return jsonify({"success": True, "path": projects.ROOT_SOURCE_CONFIG_FILE})
+
+
+@bp.route('/platformio/export-source', methods=['POST'])
+def api_platformio_export_source():
+    """Запись текущих настроек в myProfile.json исходного IoTManager.
+
+    Панель по умолчанию пишет только в песочницу (IOTM_ROOT), исходный
+    репозиторий IoTManager не меняется. Этот маршрут вызывается явно
+    (кнопка в сайдбаре) и перезаписывает myProfile.json в IOTM_SOURCE_ROOT.
+    """
+    if not globals_.current_config:
+        return jsonify({"success": False, "error": "Нет открытого проекта"}), 400
+    dst = projects.ROOT_SOURCE_CONFIG_FILE
+    try:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        indent = projects._detect_indent(dst, 4)
+        with open(dst, 'w', encoding='utf-8') as f:
+            json.dump(globals_.current_config, f, ensure_ascii=False,
+                      indent=indent, sort_keys=False)
+    except OSError as e:
+        logger.error(f"Не удалось записать {dst}: {e}")
+        return jsonify({"success": False, "error": f"Не удалось записать файл: {e}"}), 500
+    logger.info(f"Настройки записаны в исходный IoTManager: {dst}")
+    return jsonify({"success": True, "path": dst})
+
+
 # ==================== Починка platformio.ini ====================
 
 @bp.route('/projects/repair-data-dir', methods=['POST'])

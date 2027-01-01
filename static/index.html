@@ -386,6 +386,7 @@ body.dark .tok-bracket{background:#f9a825;color:#1a1a1a}
         🛠️ PlatformIO
         <div class="proj-actions">
           <button class="btn-sm" title="Копировать в другой проект" onclick="event.stopPropagation();showCopy('_main_','PlatformIO')"><span>⧉</span></button>
+          <button class="btn-sm" title="Записать все настройки в myProfile.json IoTManager" onclick="event.stopPropagation();showExportToSource()"><span>💾</span></button>
         </div>
       </div>
     </div>
@@ -5766,6 +5767,33 @@ async function copyProject(srcCat, srcName){
   const r = await fetch('/api/projects/copy', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src_cat:srcCat,src_name:srcName,dst_cat:dstCat,dst_name:dstName})});
   const d = await r.json();
   if(d.success){ closeModal(); loadProjects(); toast('Проект скопирован', 'success'); }
+  else toast(d.error||'Ошибка', 'error');
+}
+
+// Запись всех настроек текущего проекта в myProfile.json исходного IoTManager.
+// Панель по умолчанию пишет только в песочницу; эта кнопка переносит настройки
+// в реальный репозиторий IoTManager — поэтому сначала предупреждаем.
+function showExportToSource(){
+  fetch('/api/platformio/source-path').then(r=>r.json()).then(d=>{
+    const path = (d && d.path) ? d.path : 'e:\\GitHub\\IoTManager\\myProfile.json';
+    showModal(`<h3>Записать настройки в IoTManager</h3>
+      <p style="font-size:13px;color:var(--text);margin:8px 0 16px">
+        Все настройки текущего проекта будут скопированы в файл:<br>
+        <b style="word-break:break-all">${esc(path)}</b>
+      </p>
+      <p style="font-size:13px;color:var(--danger,#c00);margin:0 0 16px">
+        Внимание: существующий myProfile.json в репозитории IoTManager будет изменён.
+      </p>
+      <div class="modal-actions">
+        <button title="Отменить" onclick="closeModal()">Отмена</button>
+        <button class="btn-primary" title="Перезаписать myProfile.json в IoTManager" onclick="doExportToSource()">Записать</button>
+      </div>`);
+  }).catch(()=>toast('Не удалось получить путь к myProfile.json','error'));
+}
+async function doExportToSource(){
+  const r = await fetch('/api/platformio/export-source', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const d = await r.json();
+  if(d.success){ closeModal(); toast('Настройки записаны в ' + (d.path||'myProfile.json'), 'success'); }
   else toast(d.error||'Ошибка', 'error');
 }
 
