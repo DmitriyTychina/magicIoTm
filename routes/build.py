@@ -48,16 +48,10 @@ def api_build_start():
                 "sandbox_sync": upd,
             }), 409
     else:
-        if data.get('recheck_sizes'):
-            # Пользователь согласился пересчитать размеры полностью — сбрасываем,
-            # чтобы замер прошёл заново (база + модули).
-            try:
-                from utils import mod_sizes
-                mod_sizes.save_sizes({})
-            except Exception as e:  # noqa: BLE001
-                logger.warning(f"build/start: не сброшены размеры: {e}")
         # Явное согласие пользователя: фиксируем версии, чтобы следующий
         # /api/sandbox/status не просил синхронизацию повторно.
+        # Таблицу размеров не сбрасываем: новые версии дописываются в историю,
+        # пересчёт обновляет записи текущих версий (utils/mod_sizes.py).
         try:
             sandbox.sync_sandbox(force=False)
         except Exception as e:  # noqa: BLE001

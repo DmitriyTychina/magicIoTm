@@ -57,12 +57,8 @@ def api_measure_start():
             sandbox.sync_sandbox(force=False)
         except Exception as e:  # noqa: BLE001
             logger.warning(f"measure/start: не зафиксированы версии песочницы: {e}")
-        if data.get('recheck_sizes'):
-            try:
-                from utils import mod_sizes
-                mod_sizes.save_sizes({})
-            except Exception as e:  # noqa: BLE001
-                logger.warning(f"measure/start: не сброшены размеры: {e}")
+        # Таблицу размеров не сбрасываем: новые версии дописываются в историю,
+        # пересчёт обновляет записи текущих версий (utils/mod_sizes.py).
 
     env_list = [platform]
     if scope == 'baseline' and plat_scope == 'all':

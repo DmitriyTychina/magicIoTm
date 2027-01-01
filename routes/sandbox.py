@@ -11,7 +11,7 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
-from utils import sandbox, mod_sizes
+from utils import sandbox
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,10 @@ def api_sandbox_sync():
     """Синхронизация песочницы с IoTManager (явное согласие пользователя).
 
     body (необязательно):
-      recheck_sizes          — пересчитать размеры полностью (базу и модули);
+      recheck_sizes          — пересчитать размеры (базу и модули). Полный сброс
+                               таблицы размеров НЕ выполняется: новые версии
+                               дописываются в историю, пересчёт обновляет
+                               записи текущих версий;
       recheck_changed_modules — пересчитать изменившиеся модули (база не трогается);
       recheck_baseline       — пересчитать только базовый размер платформы.
 
@@ -53,14 +56,7 @@ def api_sandbox_sync():
         logger.error(f"sandbox/sync: {e}")
         return jsonify({"success": False, "error": str(e)}), 500
 
-    if data.get('recheck_sizes'):
-        # Полный пересчёт: размеры прежних версий сбрасываем, чтобы замер
-        # прошёл заново (и база, и все модули).
-        try:
-            mod_sizes.save_sizes({})
-        except Exception as e:  # noqa: BLE001
-            logger.warning(f"sandbox/sync: не сброшены размеры: {e}")
-    elif data.get('recheck_changed_modules'):
+    if data.get('recheck_changed_modules'):
         # Размеры модулей привязаны к moduleVersion; при изменении версии
         # запись просто не найдётся — модуль пересчитается сам. Старые записи
         # для обновлённых модулей можно удалить.
