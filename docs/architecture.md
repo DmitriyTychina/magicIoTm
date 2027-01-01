@@ -66,6 +66,10 @@ IoTManager) и `IOTM_SANDBOX_ROOT` (вынести песочницу на бы�
 `POST /api/sandbox/sync` (или `sync: true` в `/api/build/start`,
 `/api/measure/start`). Исходный IoTManager при этом не меняется.
 
+Таблица размеров (`measure_size/*.json`) при пересчёте **не сбрасывается**:
+замеры новых версий дописываются в историю, а пересчёт текущих версий обновляет
+существующие записи (`utils/mod_sizes.py`).
+
 ## 3. Слои приложения
 
 ```

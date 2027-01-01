@@ -68,7 +68,7 @@
 | Метод | Путь | Описание |
 |---|---|---|
 | GET | `/sandbox/status` | Сравнение версий IoTManager/модулей в источнике и песочнице; нужно ли синхронизировать |
-| POST | `/sandbox/sync` | Синхронизировать песочницу (`{recheck_sizes}` / `{recheck_changed_modules}` / `{recheck_baseline}`) |
+| POST | `/sandbox/sync` | Синхронизировать песочницу (`{recheck_sizes}` — пересчитать размеры, без сброса таблицы; `{recheck_changed_modules}` — только изменившиеся модули; `{recheck_baseline}` — только базовый размер платформы) |
 
 ## Валидация и инструменты
 
