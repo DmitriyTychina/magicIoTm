@@ -100,7 +100,10 @@ utils/            # реализация
   mod_sizes.py    # хранилище размеров модулей (история по версиям)
   app_update.py   # проверка/установка обновлений самой панели (VERSION)
 measure_size/     # замер размеров модулей (своя копия, независимая от IoTManager)
-static/index.html # frontend (SPA, vanilla JS); favicon.png
+static/           # frontend (SPA, vanilla JS)
+  index.html      # разметка и подключение css/js; favicon.png
+  css/style.css   # стили
+  js/*.js         # app, devices, editor, projects, build, copy (подключаются в этом порядке)
 projects/         # проекты пользователя (gitignored)
 devices/          # папки устройств (gitignored)
 .iotm_sandbox/    # рабочая копия IoTManager для сборки/замера (gitignored)

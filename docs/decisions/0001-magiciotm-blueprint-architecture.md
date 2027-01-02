@@ -23,7 +23,7 @@
                 платформы, инструменты, валидация, загрузка, OTA, сценарии,
                 устройства, песочница, обновления)
   utils/      — реализация (subprocess, WS/HTTP-клиенты, esptool, песочница, размеры)
-  static/     — фронтенд (index.html, favicon.png)
+  static/     — фронтенд (index.html, css/style.css, js/*.js, favicon.png)
   ```
 
   HTTP-маршруты группируются по Blueprint'ам, сетевая логика устройств — в
