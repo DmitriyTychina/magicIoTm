@@ -413,17 +413,19 @@ def _run_pull(device_ip, cfg, step, timeout):
         last_change = time.time()
         while time.time() < deadline:
             # Устройство ответило (200 + HTML) с ошибкой — прерываем сразу.
-            if result.get("done") and not result.get("body_ok", False):
+            if result.get("done"):
                 body = result.get("body", "")
-                _append_line(f"Устройство вернуло ошибку: {body}")
-                raise OtaError(f"Устройство сообщило об ошибке OTA: {body or 'нет тела ответа'}")
+                if not result.get("body_ok", False) or _body_is_error(body):
+                    _append_line(f"Устройство вернуло ошибку: {body}")
+                    raise OtaError(f"Устройство сообщило об ошибке OTA: {body or 'нет тела ответа'}")
             time.sleep(0.5)
             checks += 1
             with srv.state["lock"]:
                 total_sent = sum(srv.state["completed"].values())
             if checks % 20 == 0:  # log every ~10 seconds
                 with srv.state["lock"]:
-                    completed = {n: f"{v}/{os.path.getsize(p)}" for n, v, p in zip(srv.state["completed"].keys(), srv.state["completed"].values(), need.values())}
+                    completed = {n: f"{srv.state['completed'].get(n, 0)}/{os.path.getsize(p)}"
+                                 for n, p in need.items()}
                 logger.info(f"[OTA] Poll check #{checks}: completed={completed}")
             if _server_all_done(srv, need):
                 logger.info("[OTA] All files downloaded by device")
@@ -440,10 +442,17 @@ def _run_pull(device_ip, cfg, step, timeout):
             elif result.get("done") and not _server_all_done(srv, need) \
                     and (time.time() - last_change) > _PULL_STALL_SECS:
                 with srv.state["lock"]:
-                    completed = {n: f"{v}/{os.path.getsize(p)}" for n, v, p in zip(srv.state["completed"].keys(), srv.state["completed"].values(), need.values())}
-                logger.error(f"[OTA] Передача оборвалась: completed={completed}")
-                _append_line(f"Передача оборвалась: {completed}")
-                raise OtaError(f"Скачивание прервалось: {completed}")
+                    completed = {n: f"{srv.state['completed'].get(n, 0)}/{os.path.getsize(p)}"
+                                 for n, p in need.items()}
+                    missing = list(srv.state["missing"])
+                logger.error(f"[OTA] Передача оборвалась: completed={completed}, missing={missing}")
+                msg = f"Скачивание прервалось: {completed}"
+                if missing:
+                    msg += ("; устройство запросило файлы вне шага: " + ", ".join(missing) +
+                            " (похоже, прошивка устройства игнорирует параметр type)")
+                _append_line(f"Передача оборвалась: {completed}" +
+                             (f", запрошены вне шага: {missing}" if missing else ""))
+                raise OtaError(msg)
         logger.error("[OTA] Timeout waiting for device download")
         raise OtaError("Устройство не завершило скачивание за отведённое время")
     finally:
@@ -451,10 +460,16 @@ def _run_pull(device_ip, cfg, step, timeout):
         _stop_bin_server(srv)
 
 
+def _body_is_error(body):
+    """True, если устройство вернуло HTML-страницу с ошибкой обновления (HTTP 200)."""
+    text = (body or "").lower()
+    return any(m in text for m in ("update failed", "ошибка обновления", "no updates", "нет обновлений"))
+
+
 def _start_bin_server(need_files):
     """ThreadingHTTPServer, отдающий need_files {имя: абс_путь}, с прогрессом."""
     logger.info(f"[OTA] _start_bin_server: files={list(need_files.keys())}")
-    state = {"completed": {}, "lock": threading.Lock()}
+    state = {"completed": {}, "missing": [], "lock": threading.Lock()}
 
     class _Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -466,6 +481,8 @@ def _start_bin_server(need_files):
             path = need_files.get(name)
             if not path or not os.path.isfile(path):
                 logger.warning(f"[OTA-server] File not found: {name}")
+                with state["lock"]:
+                    state["missing"].append(name)
                 self.send_response(404)
                 self.send_header("Connection", "close")
                 self.end_headers()
