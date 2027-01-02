@@ -1,0 +1,370 @@
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#333;background:#f0f2f5}
+:root{--bg:#f0f2f5;--panel:#fff;--accent:#4a90d9;--accent2:#2d7d46;--danger:#d94a4a;--warn:#d9a44a;--border:#ddd;--text:#333;--muted:#888}
+body.dark{--bg:#1a1a2e;--panel:#16213e;--accent:#4a90d9;--accent2:#2d7d46;--danger:#d94a4a;--warn:#d9a44a;--border:#2a2a4a;--text:#eee;--muted:#888}
+body.dark{background:var(--bg);color:var(--text)}
+
+/* Layout */
+.app{display:flex;height:100vh;overflow:hidden}
+.sidebar{width:280px;min-width:180px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+/* Разделитель между деревом (сайдбаром) и основной областью: тянется мышью,
+   выбранная ширина запоминается в localStorage */
+.resizer{flex:0 0 5px;cursor:col-resize;background:transparent}
+.resizer:hover,.resizer.active{background:var(--accent)}
+
+/* Sidebar */
+.sidebar-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.sidebar-header h1{font-size:16px;font-weight:600;flex:1}
+.app-version{font-size:11px;font-weight:400;color:var(--muted);margin-left:4px;padding:1px 6px;border:1px solid transparent;border-radius:10px;background:none;cursor:pointer;transition:0.15s}
+.app-version:hover{color:var(--accent);border-color:var(--accent);background:rgba(74,144,217,0.1)}
+.app-version.update-available{color:#fff;background:var(--accent);border-color:var(--accent)}
+.app-version.checking{opacity:.6;cursor:wait}
+.sidebar-actions{padding:8px;display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.sidebar-actions button{font-size:12px;padding:4px 8px}
+.project-tree{flex:1;overflow-y:auto;padding:8px;scrollbar-width:none;-ms-overflow-style:none}
+.project-tree::-webkit-scrollbar{width:0;height:0;display:none}
+.tree-category{margin-bottom:2px}
+.tree-cat-header{display:flex;align-items:center;padding:4px 8px;cursor:pointer;border-radius:4px;font-weight:600;font-size:13px}
+.tree-cat-header:hover{background:rgba(74,144,217,0.1)}
+.tree-cat-header .cat-actions{margin-left:auto;display:flex;gap:4px;visibility:hidden;pointer-events:none}
+.tree-cat-header:hover .cat-actions{visibility:visible;pointer-events:auto}
+.tree-projects{margin-left:12px;margin-top:2px}
+.tree-project{display:flex;align-items:center;padding:4px 8px;cursor:pointer;border-radius:4px;font-size:13px}
+.tree-project:hover{background:rgba(74,144,217,0.1)}
+.tree-project.active{background:var(--accent);color:#fff}
+.tree-project .proj-actions{margin-left:auto;display:flex;gap:4px;visibility:hidden;pointer-events:none}
+.tree-project:hover .proj-actions,.tree-project.active .proj-actions{visibility:visible;pointer-events:auto}
+.tree-project .proj-actions button{cursor:pointer}
+
+/* Секции сайдбара: «Проекты» и «Устройства» */
+.tree-section-title{text-align:center;padding:6px 8px 2px;font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--muted);user-select:none}
+.tree-section-title + .project-tree{margin-top:0}
+.tree-devices-title-row{position:relative;display:flex;align-items:center;gap:4px;padding:4px 8px 2px;border-top:1px solid var(--border);margin-top:4px}
+.tree-devices-title-row .tree-section-title{position:absolute;left:50%;transform:translateX(-50%);border:0;margin:0;padding:0;text-align:center;pointer-events:none}
+.tree-devices-title-row .btn-sm{padding:2px 6px;font-size:12px;line-height:1.2;white-space:nowrap}
+.tree-devices-title-row .btn-sm:last-child{margin-left:auto}
+.tree-devices-title-row .btn-sm[disabled]{opacity:.5;cursor:wait}
+/* WiFi-антенна: кнопка «!» в правом углу заголовка и модалка списка AP-сетей модулей.
+   Кнопка «!» последняя в ряду и прижата вправо — это и есть её «правый угол»;
+   правило :last-child{margin-left:auto} теперь попадает именно на неё. */
+.wifi-alert-btn{margin-left:auto}
+.wifi-alert-new{color:#fff;background:var(--danger);border-color:var(--danger);animation:wifiPulse 1.6s ease-in-out infinite}
+@keyframes wifiPulse{0%,100%{box-shadow:0 0 0 0 rgba(217,74,74,.6)}50%{box-shadow:0 0 0 6px rgba(217,74,74,0)}}
+.wifi-ap-list{display:flex;flex-direction:column;gap:6px;margin:10px 0;max-height:44vh;overflow-y:auto}
+.wifi-ap-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;border:1px solid var(--border);border-radius:4px;cursor:pointer}
+.wifi-ap-item:hover{border-color:var(--accent)}
+.wifi-ap-item.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.wifi-ap-item.cur{border-style:dashed}
+.wifi-ap-ssid{font-size:13px;font-weight:600}
+.wifi-ap-sub{font-size:11px;color:var(--muted)}
+.wifi-ap-stage{font-size:12px;color:var(--accent);min-height:16px}
+.wifi-ap-error{font-size:12px;color:var(--danger)}
+.wifi-ap-note{font-size:11px;color:var(--muted);margin-top:6px}
+.wifi-ap-empty{color:var(--muted);font-size:13px;padding:8px 0}
+.wifi-pass-row{display:flex;gap:6px;align-items:center}
+.wifi-pass-row .pw-wrap{flex:1;min-width:0}
+.wifi-pass-row input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text);font-size:13px}
+.wifi-pass-btn{min-width:34px;padding:6px 8px;font-size:14px}
+.wifi-pass-btn:hover{border-color:var(--accent)}
+.wifi-pick-list{display:flex;flex-direction:column;gap:6px;margin:10px 0;max-height:44vh;overflow-y:auto}
+.wifi-pick-group{font-size:12px;color:var(--muted);font-weight:600;margin-top:6px}
+.tree-devices{padding:0 8px 8px}
+/* Список найденных хостов в модалке сканирования */
+.scan-host-list{margin-top:10px;max-height:220px;overflow-y:auto;font-size:12px;border:1px solid var(--border);border-radius:6px;padding:6px}
+.scan-host-list .scan-empty{color:var(--muted)}
+.scan-host-list div{padding:2px 4px;border-radius:4px}
+.device-item{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:4px;font-size:13px;cursor:default}
+.device-item:hover:not(.active){background:rgba(74,144,217,0.1)}
+.device-status{width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--muted)}
+.device-status.online,.device-status.green{background:#4caf50;box-shadow:0 0 4px #4caf50}
+.device-status.yellow{background:#f0ad4e;box-shadow:0 0 4px #f0ad4e}
+.device-status.red{background:#d94a4a;box-shadow:0 0 4px #d94a4a}
+.device-status.grey{background:#999;box-shadow:0 0 4px #999}
+.device-status.offline{background:var(--muted)}
+.device-item .device-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Кнопки действий устройства (в стиле proj-actions) */
+.device-item .device-actions{margin-left:auto;display:flex;gap:4px;visibility:hidden;pointer-events:none}
+.device-item:hover .device-actions,.device-item.active .device-actions{visibility:visible;pointer-events:auto}
+.device-item .device-actions button{cursor:pointer}
+
+/* Проект PlatformIO (в стиле дерева, с разделителями) */
+.platformio-sep{margin:2px 8px 0;border-top:2px solid var(--accent);border-bottom:2px solid var(--accent);padding:4px 2px}
+.platformio-sep .tree-project{padding:4px 8px;font-size:13px}
+.platformio-sep .proj-actions button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.platformio-sep .proj-actions button span{transform:translate(1px,1px)}
+
+/* Main content */
+.topbar{padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;z-index:50}
+.topbar .project-name{font-weight:600;font-size:14px}
+.topbar .platform-select{display:flex;align-items:center;gap:6px}
+.topbar .baseline-size{font-size:12px;color:var(--muted);white-space:nowrap}
+.topbar select{padding:4px 8px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text)}
+.build-upload{margin-left:auto;display:flex;align-items:center;gap:8px}
+.build-upload .btn-build,
+.build-upload .btn-upload{font-size:18px;line-height:1;padding:3px 7px;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px}
+.build-upload .btn-build:hover,
+.build-upload .btn-upload:hover{background:rgba(74,144,217,0.12);border-color:var(--accent);color:var(--text)}
+.build-upload .btn-upload[disabled],
+.build-upload .btn-upload[disabled]:hover{opacity:.35;cursor:not-allowed;background:var(--panel);color:var(--muted);border-color:var(--border)}
+
+/* Gauge */
+.gauge-bar{padding:3px 6px 3px 16px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:8px}
+.gauge-label{font-size:13px;font-weight:700;white-space:nowrap;width:60px;min-width:60px}
+.gauge-track{flex:1;height:13px;background:#e0e0e0;border-radius:7px;overflow:hidden;position:relative}
+body.dark .gauge-track{background:#2a2a4a}
+.gauge-fill{height:100%;border-radius:12px;transition:width 0.3s,background 0.3s;width:0%}
+.gauge-text{font-size:13px;font-weight:600;white-space:nowrap;width:56px;min-width:56px;text-align:right}
+.gauge-detail{font-weight:400;font-size:11px;color:var(--muted);width:100px;min-width:100px;text-align:left;white-space:nowrap}
+
+/* Content area */
+.content{flex:1;overflow-y:auto;padding:8px}
+.content-section{background:var(--panel);border-radius:8px;padding:16px;margin-bottom:16px}
+.content-section h2{font-size:15px;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+
+/* Forms */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-row{display:flex;flex-direction:column;gap:4px}
+.form-row label{font-size:12px;color:var(--muted)}
+.form-row input,.form-row select,.form-row textarea{padding:6px 8px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text);font-size:13px}
+.form-row input.invalid{border-color:var(--danger)}
+/* Селект с кнопкой «+» (создание категории/проекта) справа */
+.sel-plus{display:flex;gap:6px;align-items:stretch}
+.sel-plus select{flex:1;min-width:0}
+.sel-plus .btn-sm{flex:0 0 auto;padding:4px 10px;font-size:14px;line-height:1.4}
+.form-hint{font-size:11px;color:var(--danger)}
+.form-hint.ok{color:var(--accent2)}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{flex:1;padding-right:32px}
+.pw-toggle{position:absolute;right:4px;background:none;border:none;cursor:pointer;font-size:15px;padding:2px;line-height:1}
+.pw-toggle:hover{background:none;color:var(--accent)}
+.group-separator{position:relative;display:flex;align-items:center;margin:18px 0 8px;height:2px;background:var(--accent);opacity:0.9}
+.group-separator .group-title{position:absolute;left:0;top:-11px;background:var(--panel);padding:0 8px 0 0;font-size:15px;color:var(--text);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;line-height:22px}
+.group-separator button{position:absolute;right:0;top:-9px;font-size:11px;padding:1px 10px;white-space:nowrap;background:var(--panel);line-height:18px}
+.group-separator:first-child{margin-top:0}
+.section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.section-header h2{font-size:15px;margin:0;padding:0;border:none}
+.section-header button{font-size:12px;white-space:nowrap}
+.section-tools{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap;align-items:center}
+
+/* Modules */
+.module-list{max-height:500px;overflow-y:auto}
+.module-section{margin-bottom:16px}
+.module-section h3{font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px;cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none}
+.module-section h3 .collapse-icon{font-size:12px;color:var(--muted)}
+.module-section h3 input[type=checkbox]{margin:0;cursor:pointer;flex:0 0 auto;padding:0}
+/* Кастомный чекбокс группы: пустой / закрашенный квадрат (partial) / галочка (checked) */
+.module-section h3 input[type=checkbox].group-check{appearance:none;-webkit-appearance:none;width:14px;height:14px;border:1px solid var(--border);border-radius:3px;background:var(--panel);position:relative;display:inline-block}
+.module-section h3 input[type=checkbox].group-check:hover{border-color:var(--accent)}
+.module-section h3 input[type=checkbox].group-check:checked,
+.module-section h3 input[type=checkbox].group-check.partial{background:var(--accent);border-color:var(--accent)}
+.module-section h3 input[type=checkbox].group-check:checked::after{content:'';position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.module-section h3 .count{font-size:12px;color:var(--muted);font-weight:400}
+.module-items{overflow:hidden;transition:max-height 0.2s}
+.module-items.collapsed{max-height:0 !important}
+.module-item{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:4px}
+.module-item:hover{background:rgba(74,144,217,0.05)}
+.module-item input[type=checkbox]{cursor:pointer}
+.module-item label{flex:1;cursor:pointer;font-size:13px}
+.module-item.disabled{opacity:0.4}
+.module-item .size-tag{font-size:11px;color:var(--muted)}
+.module-item button{background:none;border:none;cursor:pointer;font-size:14px;color:var(--accent)}
+/* Подсветка статуса размера модуля: красный — ошибка компиляции, жёлтый — размер не замерялся */
+.module-item.size-error{background:rgba(217,74,74,0.12);border-left:3px solid var(--danger)}
+.module-item.size-warn{background:rgba(217,164,74,0.16);border-left:3px solid var(--warn)}
+.module-item.size-error:hover,.module-item.size-warn:hover{background:var(--panel)}
+
+/* Buttons */
+button{padding:6px 12px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text);cursor:pointer;font-size:13px;transition:0.15s}
+button:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+#buildCloseBtn:disabled,#buildCloseBtn:disabled:hover{background:#555;color:#999;border-color:#666;opacity:.55;box-shadow:none}
+button.btn-danger:hover{background:var(--danger);border-color:var(--danger)}
+button.btn-sm{padding:2px 6px;font-size:11px}
+button.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+/* Modal */
+.modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:1000}
+.modal-overlay.active{display:flex}
+/* Диалоги (showModal) должны быть поверх окон замера/сборки: при одинаковом
+   z-index сверху рисуется оверлей, позже стоящий в DOM (measureOverlay), и
+   например диалог «Обновление песочницы» перед замером оказывался невидим —
+   замер не запускался. */
+#modalOverlay{z-index:1100}
+.modal{background:var(--panel);border-radius:8px;padding:20px;width:500px;max-width:95vw}
+.modal h3{margin-bottom:12px}
+.modal .form-row{margin-bottom:10px}
+.modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.modal-actions button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Сравнение файлов (устройство ⇄ проект) встроено в редактор */
+.devmgr-compare{position:absolute;inset:0;display:flex;min-height:0}
+.devmgr-compare-pane{flex:1;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--border)}
+.devmgr-compare-pane:last-child{border-right:none}
+.devmgr-compare-title{padding:6px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.devmgr-compare-code{flex:1;overflow:auto;font-family:Consolas,'Courier New',monospace;font-size:12px;line-height:1.45;min-height:0}
+.devmgr-cmp-sync-off{opacity:.5}
+.cmp-lines{margin:0;padding:8px 0;min-width:100%;font:inherit;line-height:inherit}
+.cmp-row{display:flex;white-space:pre}
+.cmp-num{display:inline-block;min-width:44px;text-align:right;color:var(--muted);opacity:.6;padding-right:10px;user-select:none;border-right:1px solid var(--border);margin-right:10px}
+.cmp-text{flex:1;white-space:pre;padding-right:10px}
+.cmp-row.cmp-del .cmp-text{background:rgba(255,70,70,0.28)}
+.cmp-row.cmp-add .cmp-text{background:rgba(80,190,80,0.28)}
+
+/* Build modal */
+.build-modal{min-width:640px;max-width:860px;width:90%}
+.build-modal h3{margin:0 0 8px}
+.build-modal .build-sub{color:var(--muted);font-size:12px;margin-bottom:12px}
+.build-steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.build-step{flex:1;min-width:150px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--panel);display:flex;align-items:center;gap:6px}
+.build-step .bs-name{font-weight:600}
+.build-step.pending{opacity:.55}
+.build-step.running{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.build-step.running .bs-badge::after{content:"…";animation:blink 1s infinite}
+.build-step.done{border-color:#4caf50;color:#4caf50}
+.build-step.error{border-color:var(--danger);color:var(--danger)}
+.build-log{background:#0d1117;color:#c9d1d9;font-family:Consolas,'Courier New',monospace;font-size:12px;line-height:1.45;height:300px;overflow-y:auto;padding:10px;border-radius:6px;white-space:pre-wrap;word-break:break-word;margin-bottom:12px}
+.ota-progress{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ota-progress-track{flex:1;height:10px;background:var(--panel);border:1px solid var(--border);border-radius:5px;overflow:hidden}
+.ota-progress-fill{height:100%;width:0%;background:var(--accent,#4a90d9);transition:width .2s ease}
+.ota-progress-text{font-size:12px;color:var(--muted);white-space:nowrap}
+.ota-device-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px;font-size:13px;background:var(--panel)}
+.ota-device-row.compatible{cursor:pointer}
+.ota-device-row.compatible:hover{border-color:var(--accent)}
+.ota-device-row.incompatible{opacity:.55;cursor:not-allowed}
+.ota-device-row.unknown{opacity:.85}
+.ota-device-row .ota-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:0 0 auto}
+.ota-device-row.compatible .ota-dot{background:var(--accent2)}
+.ota-device-row.unknown .ota-dot{background:var(--warn)}
+.ota-device-row .ota-dev-name{font-weight:600}
+.ota-device-row .ota-dev-meta{margin-left:auto;font-size:11px;color:var(--muted)}
+.build-sizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:12px}
+.size-card{border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:12px}
+.size-card .sc-title{display:block;margin-bottom:4px;color:var(--muted)}
+.size-card .sc-val{font-weight:600;font-size:13px}
+.size-card .sc-bar{height:6px;background:var(--border);border-radius:3px;margin-top:6px;overflow:hidden}
+.size-card .sc-fill{height:100%;background:#4caf50}
+.size-card.warn .sc-fill{background:#ff9800}
+.size-card.danger .sc-fill{background:#f44336}
+@keyframes blink{50%{opacity:.3}}
+.build-error{background:rgba(244,67,54,.1);border:1px solid var(--danger);color:var(--danger);border-radius:6px;padding:8px 10px;font-size:12px;margin-bottom:12px}
+.build-sizecheck{border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:12px;margin-bottom:12px;display:flex;flex-direction:column;gap:6px}
+.build-sizecheck .sc-ok{color:var(--accent2);font-weight:600}
+.build-sizecheck .sc-bad{color:var(--danger);font-weight:600}
+.build-sizecheck .sc-warn{color:var(--warn)}
+.build-sizecheck .sc-row{color:var(--muted)}
+.build-sizecheck .sc-actions{display:flex;gap:8px;margin-top:4px}
+.build-success-msg{color:#4caf50;font-weight:600;margin-bottom:12px}
+.modal-actions .build-success-msg{margin-bottom:0;align-self:center;margin-right:auto}
+.measure-scope-list{display:flex;flex-direction:column;gap:8px}
+.measure-scope-list button{text-align:left;padding:8px 10px;font-size:13px}
+.measure-scope-list button .ms-desc{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+
+/* Toast */
+.toast-container{position:fixed;bottom:20px;right:20px;z-index:2000;display:flex;flex-direction:column;gap:8px}
+.toast{padding:10px 16px;border-radius:4px;color:#fff;font-size:13px;animation:slideIn 0.3s}
+.toast.success{background:var(--accent2)}
+.toast.error{background:var(--danger)}
+.toast.warning{background:var(--warn)}
+.toast.info{background:var(--accent)}
+@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+
+/* Empty state */
+.empty-state{text-align:center;padding:40px;color:var(--muted)}
+.empty-state h2{font-size:18px;margin-bottom:8px}
+
+/* About textarea */
+textarea{resize:vertical;min-height:60px;font-family:inherit}
+
+/* Responsive */
+@media(max-width:768px){.form-grid{grid-template-columns:1fr}.sidebar{width:220px;min-width:220px}}
+
+/* Device manager */
+.devmgr{display:flex;flex-direction:column;gap:10px;height:100%;min-height:calc(100vh - 150px)}
+.devmgr-top{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 12px}
+.devmgr-title{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+.devmgr-title .devmgr-ip{font-weight:400;font-size:12px;color:var(--muted)}
+.devmgr-title .device-status{display:inline-block;margin-right:6px}
+.devmgr-top-actions{margin-left:auto;display:flex;gap:6px}
+/* Прогресс загрузки файлов с устройства */
+.progress-wrap{margin:14px 0 4px}
+.progress-track{height:10px;background:var(--border);border-radius:5px;overflow:hidden}
+.progress-fill{height:100%;width:0;background:var(--accent);transition:width .25s ease}
+.progress-label{margin-top:8px;font-size:12px;color:var(--muted);word-break:break-all}
+/* Прогресс замера модулей */
+.measure-progress{margin:10px 0 6px}
+.measure-progress .progress-track{height:10px;background:var(--border);border-radius:5px;overflow:hidden;margin-bottom:6px}
+.measure-progress .progress-fill{height:100%;width:0;background:var(--accent2);transition:width .25s ease}
+.measure-progress .measure-meta{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap}
+.measure-progress .measure-module{font-size:12px;color:var(--text);word-break:break-all;background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:4px 8px;max-height:64px;overflow-y:auto}
+.devmgr-panels{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
+.devmgr-panel{flex:1;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;min-height:0}
+.devmgr-panel-head{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border)}
+.devmgr-panel-title{font-weight:700;font-size:13px;letter-spacing:.4px}
+/* auto-отступ только у первой кнопки: группа кнопок прижимается к правому
+   краю шапки и стоит вплотную (зазор — gap шапки), а не растягивается по ширине */
+.devmgr-panel-head button:first-of-type{margin-left:auto}
+.devmgr-panel-head button:disabled,.devmgr-editor button:disabled{opacity:.45;cursor:not-allowed;background:var(--panel);color:var(--muted);border-color:var(--border)}
+.devmgr-panel-body{flex:1;display:flex;min-height:0}
+.devmgr-tree{width:250px;min-width:200px;border-right:1px solid var(--border);overflow-y:auto;padding:6px}
+.devmgr-tree-item{display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:4px;font-size:12px;cursor:pointer;font-family:Consolas,monospace;white-space:nowrap;overflow:hidden}
+.devmgr-tree-item:hover{background:rgba(74,144,217,0.1)}
+.devmgr-tree-item.active{background:var(--accent);color:#fff}
+.devmgr-tree-item .devmgr-tree-name{flex:1;overflow:hidden;text-overflow:ellipsis}
+.devmgr-copy{flex:0 0 auto;padding:0 5px;line-height:1.4;font-size:11px;cursor:pointer;background:transparent;border:1px solid var(--border);color:var(--text);border-radius:4px;opacity:.7}
+.devmgr-copy:hover{opacity:1;background:rgba(74,144,217,0.15);border-color:var(--accent)}
+.devmgr-editor{flex:1;display:flex;flex-direction:column;min-width:0}
+.devmgr-editor-head{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}
+.devmgr-editor-head .file-title{flex:1;display:flex;align-items:center;gap:6px;min-width:0}
+.devmgr-editor-head .file-name{font-family:Consolas,monospace;color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Индикатор несохранённых правок: «●» перед именем файла */
+.devmgr-editor-head .file-name.dirty::before{content:'●';color:var(--warn);margin-right:5px;font-size:10px}
+.devmgr-editor-head .file-size{font-family:Consolas,monospace;color:var(--muted);white-space:nowrap}
+.devmgr-textarea{position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;border:none;resize:none;font-family:Consolas,'Courier New',monospace;font-size:12px;line-height:1.45;padding:10px;background:transparent;color:var(--text);min-height:0;white-space:pre;overflow:auto}
+/* Подсветка JSON/scenario: textarea поверх <pre> с раскрашенным содержимым */
+.devmgr-code{flex:1;display:flex;position:relative;min-height:0;overflow:hidden}
+.devmgr-code-editor{flex:1;position:relative;min-width:0;min-height:0}
+.devmgr-hl{position:absolute;inset:0;margin:0;box-sizing:border-box;padding:10px;font-family:Consolas,'Courier New',monospace;font-size:12px;line-height:1.45;white-space:pre;overflow:hidden;color:var(--text);pointer-events:none;user-select:none}
+/* Номера строк сценария: слой поверх textarea (вместо полосы-колонки).
+   Вертикальную обрезку выполняет родитель .devmgr-code (overflow:hidden):
+   сам слой сдвигается translateY вместе с прокруткой, поэтому overflow:hidden
+   на нём нельзя — «окно» обрезки уехало бы вверх и нижние номера пропадали. */
+.devmgr-lines{position:absolute;left:0;top:0;width:44px;height:100%;box-sizing:border-box;padding:10px 8px 10px 0;direction:rtl;text-align:right;color:rgba(74,144,217,0.85);background:rgba(74,144,217,0.06);border-right:1px solid var(--border);user-select:none;-ms-user-select:none;pointer-events:none;font-family:Consolas,'Courier New',monospace;font-size:12px;line-height:1.45;z-index:2;white-space:nowrap;display:none}
+.devmgr-lines .ln{display:block}
+/* Отступ текста под слой номеров: одинаковый у textarea и слоя подсветки,
+   иначе колонки текста разъедутся */
+.devmgr-code.lines-on .devmgr-textarea,
+.devmgr-code.lines-on .devmgr-hl{padding-left:54px}
+.devmgr-textarea.transparent{color:transparent;caret-color:var(--text);-webkit-text-fill-color:transparent;background:transparent}
+/* Панель результата «Проверки» в правой половине редактора */
+.devmgr-check{width:50%;min-width:280px;border-left:1px solid var(--border);display:none;flex-direction:column;min-height:0;background:var(--panel)}
+.devmgr-check.active{display:flex}
+.devmgr-check-head{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);flex:0 0 auto}
+.devmgr-check-title{flex:1;font-weight:700}
+.devmgr-check-close{font-size:14px;line-height:1;padding:2px 7px;cursor:pointer;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px}
+.devmgr-check-close:hover{background:rgba(217,74,74,0.12);border-color:var(--danger);color:var(--danger)}
+.devmgr-check-body{flex:1;overflow-y:auto;padding:10px;font-size:13px;line-height:1.5;min-height:0}
+.devmgr-check-body code{font-family:Consolas,'Courier New',monospace;font-size:12px;background:rgba(74,144,217,0.1);padding:1px 4px;border-radius:3px}
+.tok-str{color:#2e7d32}
+.tok-num{color:#c2185b}
+.tok-lit{color:#b26a00}
+.tok-punct{color:#1565c0}
+body.dark .tok-str{color:#a5d6a7}
+body.dark .tok-num{color:#ff8a80}
+body.dark .tok-lit{color:#fff59d}
+body.dark .tok-punct{color:#90caf9}
+/* Подсветка scenario.txt */
+.tok-kw{color:#6a1b9a;font-weight:bold}
+.tok-fn{color:#00838f}
+.tok-op{color:#00838f}
+.tok-comment{color:#757575;font-style:italic}
+.tok-bracket{background:#ffe066;color:#1a1a1a;border-radius:2px}
+body.dark .tok-kw{color:#ce93d8}
+body.dark .tok-fn{color:#80deea}
+body.dark .tok-op{color:#80deea}
+body.dark .tok-comment{color:#90a4ae}
+body.dark .tok-bracket{background:#f9a825;color:#1a1a1a}
+.device-item{cursor:pointer}
+.device-item.active{background:var(--accent);color:#fff}
+.device-item.active .device-name,.device-item.active .device-del{color:#fff}
+@media(max-width:900px){.devmgr-tree{width:170px;min-width:150px}}
